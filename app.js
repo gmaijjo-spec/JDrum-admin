@@ -9,7 +9,8 @@
   'use strict';
 
   /* ═════════════════════════ 상수 ═════════════════════════ */
-  var LS = { DEMO: 'jdrum_admin_demo_v1', ROLE: 'jdrum_admin_role', SUPA: 'jdrum_admin_supa' };
+  var LS = { DEMO: 'jdrum_admin_demo_v1', ROLE: 'jdrum_admin_role', SUPA: 'jdrum_admin_supa', FORCE_DEMO: 'jdrum_admin_demo_force' };
+  var DB_NOT_READY_MSG = 'DB 초기화(schema.sql) 실행 필요 — Supabase SQL Editor에서 supabase/schema.sql을 실행한 뒤 새로고침해 주세요.';
   var SUPABASE_CDN = [
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
     'https://unpkg.com/@supabase/supabase-js@2'
@@ -79,7 +80,7 @@
     authEmail: '', userId: null, profile: null,
     tab: '', detailPartnerId: null, filter: 'all',
     cfg: null, partners: [], pms: [], members: [], requests: [], audit: [], bills: [],
-    supaCfg: null, sheet: null, loginError: ''
+    supaCfg: null, demoForced: false, dbNotReady: false, sheet: null, loginError: ''
   };
   var DEMO = null; // 데모 저장소 (localStorage JSON)
   var DB = { sb: null };
@@ -352,14 +353,38 @@
   }
 
   /* ═════════════════════════ Supabase 연결 ═════════════════════════ */
+  function globalSupaCfg() {
+    var g = window.JDRUM_ADMIN_SUPABASE;
+    if (g && g.url && g.anonKey) return { url: String(g.url).replace(/\/+$/, ''), anonKey: String(g.anonKey) };
+    return null;
+  }
   function readSupaCfg() {
     try {
       var raw = localStorage.getItem(LS.SUPA);
       if (raw) { var o = JSON.parse(raw); if (o && o.url && o.anonKey) return { url: o.url, anonKey: o.anonKey }; }
+      // 로그인 화면의 [체험(데모) 모드로 둘러보기]를 누른 경우: config.js 연결이 있어도 데모로 엽니다.
+      if (localStorage.getItem(LS.FORCE_DEMO) === '1') return null;
     } catch (e) {}
-    var g = window.JDRUM_ADMIN_SUPABASE;
-    if (g && g.url && g.anonKey) return { url: g.url, anonKey: g.anonKey };
-    return null;
+    return globalSupaCfg();
+  }
+  function isDbNotInit(err) {
+    var m = String((err && err.message) || err || '');
+    var c = String((err && err.code) || '');
+    return c === 'PGRST205' || c === '42P01' || /Could not find the table|schema cache|relation .* does not exist/i.test(m);
+  }
+  function dbErrText(err) {
+    if (isDbNotInit(err)) return DB_NOT_READY_MSG;
+    var m = String((err && err.message) || err || '');
+    var c = String((err && err.code) || '');
+    if (c === '42501' && /permission denied for (table|function|schema)/i.test(m)) {
+      return 'DB 권한 설정 필요 — Supabase SQL Editor에서 supabase/schema.sql을 다시 실행해 주세요. (' + m + ')';
+    }
+    return failMsg(err);
+  }
+  function dbNoticeHtml() {
+    return '<div class="hintbox warn" id="dbNotReadyNote"><b>DB 초기화(schema.sql) 실행 필요</b><br>' +
+      'Supabase 프로젝트에 아직 테이블이 없습니다. Supabase SQL Editor에서 <b>supabase/schema.sql</b> 전체를 실행한 뒤 새로고침해 주세요. ' +
+      '<a class="link" href="supabase/schema.sql" target="_blank" rel="noopener">schema.sql 보기</a></div>';
   }
   function ensureSupabaseLib() {
     if (window.supabase && typeof window.supabase.createClient === 'function') return Promise.resolve();
@@ -379,6 +404,7 @@
   }
   function isServiceRoleKey(k) {
     if (typeof k !== 'string') return false;
+    if (/^\s*sb_secret_/i.test(k)) return true;
     if (k.indexOf('service_role') >= 0) return true;
     var parts = k.split('.');
     if (parts.length === 3) {
@@ -394,13 +420,19 @@
 
   async function boot() {
     S.month = monthOf(new Date());
-    S.fatal = '';
+    S.fatal = ''; S.dbNotReady = false;
     var cfg = readSupaCfg();
     if (cfg) {
-      S.mode = 'supa'; S.supaCfg = cfg;
+      S.mode = 'supa'; S.supaCfg = cfg; S.demoForced = false;
       try {
+        if (isServiceRoleKey(cfg.anonKey)) throw new Error('공개 키(anon 또는 sb_publishable_…)만 사용할 수 있습니다. service_role·sb_secret_ 키는 브라우저에 넣을 수 없습니다.');
         await ensureSupabaseLib();
         DB.sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+        // 스키마 확인: 테이블이 아직 없으면(PGRST205) 로그인 화면에 'DB 초기화(schema.sql) 실행 필요' 안내를 띄웁니다.
+        try {
+          var probe = await DB.sb.from('profiles').select('id').limit(1);
+          if (probe && probe.error && isDbNotInit(probe.error)) S.dbNotReady = true;
+        } catch (pe) {}
         var sess = await DB.sb.auth.getSession();
         if (sess && sess.data && sess.data.session) {
           await enterSupaSession(sess.data.session);
@@ -418,6 +450,9 @@
     }
     S.mode = 'demo';
     S.profile = null;
+    var gcfg = globalSupaCfg();
+    S.demoForced = !!gcfg;
+    S.supaCfg = gcfg; // 설정 화면에 연결 정보를 보여 주기 위함 (데모에서는 사용하지 않음)
     loadDemoIntoState();
     if (!S.tab) S.tab = TABS_BY_ROLE[S.profile.role][0];
     render();
@@ -429,9 +464,11 @@
     S.loginError = '';
     var r = await DB.sb.from('profiles').select('*').eq('id', S.userId).maybeSingle();
     if (r.error) {
-      S.loginError = '권한 정보를 불러오지 못했습니다: ' + r.error.message;
+      if (isDbNotInit(r.error)) { S.dbNotReady = true; S.loginError = ''; }
+      else S.loginError = '권한 정보를 불러오지 못했습니다: ' + dbErrText(r.error);
       S.profile = null; S.ready = true; render(); return;
     }
+    S.dbNotReady = false;
     var prof = r.data;
     if (!prof || !prof.active || !ROLE_META[prof.role]) {
       S.profile = { id: S.userId, name: S.authEmail, role: 'member', partner_id: null, active: false };
@@ -470,7 +507,10 @@
       var errs = [rPartners, rPms, rMembers, rReqs, rPays, rCfg, rAudit].filter(function (x) { return x && x.error; });
       if (errs.length) {
         console.warn('[JDrum-admin] load errors:', errs.map(function (x) { return x.error.message; }).join(' / '));
-        toast('일부 데이터를 불러오지 못했습니다: ' + errs[0].error.message);
+        if (isDbNotInit(errs[0].error)) S.dbNotReady = true;
+        toast('일부 데이터를 불러오지 못했습니다: ' + dbErrText(errs[0].error));
+      } else {
+        S.dbNotReady = false;
       }
       S.partners = rPartners.data || [];
       S.pms = rPms.data || [];
@@ -483,7 +523,8 @@
       render();
     } catch (e) {
       console.error(e);
-      toast('불러오기 실패: ' + (e && e.message ? e.message : e));
+      if (isDbNotInit(e)) S.dbNotReady = true;
+      toast('불러오기 실패: ' + dbErrText(e));
       S.ready = true; render();
     }
   }
@@ -509,7 +550,7 @@
     var r = id
       ? await DB.sb.from('partners').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
       : await DB.sb.from('partners').insert(data);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opDeletePartner(id) {
@@ -523,7 +564,7 @@
     }
     await DB.sb.from('payments').delete().eq('target_type', 'partner').eq('target_id', id);
     var r = await DB.sb.from('partners').delete().eq('id', id);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opSavePmember(data, id) {
@@ -544,7 +585,7 @@
     var r = id
       ? await DB.sb.from('partner_members').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
       : await DB.sb.from('partner_members').insert(data);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opDeletePmember(id) {
@@ -555,7 +596,7 @@
       saveDemoStore(); await reload(); return { ok: true };
     }
     var r = await DB.sb.from('partner_members').delete().eq('id', id);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opSaveMember(data, id) {
@@ -576,7 +617,7 @@
     var r = id
       ? await DB.sb.from('members').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
       : await DB.sb.from('members').insert(data);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opDeleteMember(id) {
@@ -589,7 +630,7 @@
     }
     await DB.sb.from('payments').delete().eq('target_type', 'member').eq('target_id', id);
     var r = await DB.sb.from('members').delete().eq('id', id);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opSaveCfg(data) {
@@ -601,7 +642,7 @@
       saveDemoStore(); await reload(); return { ok: true };
     }
     var r = await DB.sb.from('pricing_config').update(Object.assign({}, next, { updated_at: nowIso() })).eq('id', 1);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opPayment(bill, op) {
@@ -622,7 +663,7 @@
     else if (op === 'confirm') patch = { status: 'paid', confirmed_by: actorName(), confirmed_at: nowIso() };
     else patch = { status: 'unpaid', confirmed_by: '', confirmed_at: null, requested_by: '', requested_at: null };
     var r = await DB.sb.from('payments').update(patch).eq('month', S.month).eq('target_type', bill.target_type).eq('target_id', bill.target_id);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opSaveRequest(data) {
@@ -633,7 +674,7 @@
       saveDemoStore(); await reload(); return { ok: true };
     }
     var r = await DB.sb.from('score_requests').insert(data);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
   async function opUpdateRequest(id, patch) {
@@ -646,7 +687,7 @@
       saveDemoStore(); await reload(); return { ok: true };
     }
     var r = await DB.sb.from('score_requests').update(Object.assign({}, patch, { updated_at: nowIso() })).eq('id', id);
-    if (r.error) return { error: failMsg(r.error) };
+    if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
 
@@ -769,7 +810,7 @@
     }
     else if (S.tab === 'bill') { body = renderBill(); }
     else { body = ''; }
-    return renderHeader() + '<main class="wrap" id="main">' + body + '<p class="foot">JDrum 연습실 · 관리자·협력사 전용</p></main>' + renderNav(tabs);
+    return renderHeader() + '<main class="wrap" id="main">' + (S.dbNotReady ? dbNoticeHtml() : '') + body + '<p class="foot">JDrum 연습실 · 관리자·협력사 전용</p></main>' + renderNav(tabs);
   }
   function renderHeader() {
     var r = roleMeta();
@@ -799,10 +840,15 @@
 
   /* ═════════════════════════ 렌더: 로그인·안내 ═════════════════════════ */
   function renderLogin() {
+    var hasGlobal = !!globalSupaCfg();
+    var hasLocal = false;
+    try { hasLocal = !!localStorage.getItem(LS.SUPA); } catch (e) {}
+    var demoLabel = (hasGlobal && !hasLocal) ? '체험(데모) 모드로 둘러보기 (로그인 없이)' : '연결 해제하고 체험(데모) 모드로 보기';
     return '<div class="center-wrap"><div class="center-card">' +
       '<span class="logo big">JD</span>' +
       '<h1>JDrum 관리자</h1>' +
       '<p class="ps">이메일과 비밀번호로 로그인하세요.</p>' +
+      (S.dbNotReady ? dbNoticeHtml() : '') +
       '<form data-form="login" novalidate>' +
       '<label class="fld"><span>이메일</span><input id="f-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com"></label>' +
       '<label class="fld"><span>비밀번호</span><input id="f-pass" type="password" autocomplete="current-password"></label>' +
@@ -810,7 +856,7 @@
       '<button class="btn wide" type="submit">로그인</button>' +
       '</form>' +
       '<p class="fld-note" style="margin-top:12px;text-align:center">연결된 Supabase: ' + esc((S.supaCfg && S.supaCfg.url) || '') + '</p>' +
-      '<button class="linkbtn" data-act="disconnect-supa">연결 해제하고 체험(데모) 모드로 보기</button>' +
+      '<button class="linkbtn" data-act="disconnect-supa">' + demoLabel + '</button>' +
       '</div></div>';
   }
   function renderNoAccess() {
@@ -1184,16 +1230,17 @@
   }
   function supaCardHtml() {
     var connected = S.mode === 'supa';
-    var cfg = S.supaCfg || {};
+    var cfg = S.supaCfg || globalSupaCfg() || {};
     var h = '<section class="card" id="supaCard"><h2 class="ct">Supabase 연결 <span class="ok-pill' + (connected ? '' : ' off') + '">' + (connected ? '연결됨 · 실제 로그인 모드' : '체험(데모) 모드') + '</span></h2>';
-    h += '<p class="hint">Project URL과 <b>anon(공개) 키</b>를 넣으면 이메일·비밀번호 로그인과 DB RLS 권한 강제가 켜집니다. <b>service_role 키는 절대 넣지 마세요.</b></p>';
+    h += '<p class="hint">Project URL과 <b>공개 키</b>(anon public key 또는 <b>sb_publishable_…</b>)를 넣으면 이메일·비밀번호 로그인과 DB RLS 권한 강제가 켜집니다. <b>service_role·sb_secret_ 키는 절대 넣지 마세요.</b></p>';
     h += '<form id="supaForm" data-form="supa" novalidate>';
     h += '<label class="fld"><span>Project URL</span><input id="f-supa-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://xxxxx.supabase.co" value="' + esc(cfg.url || '') + '"></label>';
-    h += '<label class="fld"><span>anon key</span><input id="f-supa-key" type="text" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi... (anon public key)" value="' + esc(cfg.anonKey || '') + '"></label>';
+    h += '<label class="fld"><span>공개 키 (anon · sb_publishable_…)</span><input id="f-supa-key" type="text" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi... 또는 sb_publishable_..." value="' + esc(cfg.anonKey || '') + '"></label>';
     h += '<p class="err" id="supaErr"></p>';
     h += '<div class="btnrow"><button class="btn primary" type="submit">연결 저장</button>' +
       (connected ? '<button class="btn ghost" type="button" data-act="disconnect-supa">연결 해제</button>' : '') + '</div>';
     h += '</form>';
+    if (!connected && S.demoForced) h += '<div class="btnrow"><button class="btn ghost" type="button" data-act="exit-demo">실제 로그인 모드로 돌아가기</button></div>';
     h += '<p class="fld-note" style="margin-top:10px">저장하면 새로고침되며 로그인 화면으로 바뀝니다. 테이블·RLS는 저장소의 <b>supabase/schema.sql</b>을 Supabase SQL Editor에서 실행해 만듭니다.</p>';
     h += '</section>';
     return h;
@@ -1447,7 +1494,13 @@
     if (!email || !pass) { setText('loginErr', '이메일과 비밀번호를 모두 입력하세요.'); return; }
     setText('loginErr', '로그인 중…');
     var r = await DB.sb.auth.signInWithPassword({ email: email, password: pass });
-    if (r.error) { S.loginError = '이메일 또는 비밀번호가 맞지 않습니다.'; render(); return; }
+    if (r.error) {
+      var em = String(r.error.message || '');
+      if (r.error.status === 0 || /Failed to fetch|NetworkError|fetch failed/i.test(em)) S.loginError = '서버에 연결하지 못했습니다. 네트워크 연결을 확인해 주세요.';
+      else if (/invalid api key|no api key|Invalid API key/i.test(em)) S.loginError = 'Supabase 공개 키가 올바르지 않습니다. 설정에서 Project URL과 공개 키를 확인해 주세요.';
+      else S.loginError = '이메일 또는 비밀번호가 맞지 않습니다.';
+      render(); return;
+    }
     S.loginError = '';
     await enterSupaSession(r.data.session);
   }
@@ -1463,16 +1516,16 @@
     var key = val('f-supa-key').trim();
     function fail(m) { var el = document.getElementById('supaErr'); if (el) el.textContent = m; }
     if (!/^https:\/\/[^\s\/]+(\.[^\s\/]+)+$/i.test(url)) return fail('Project URL은 https:// 로 시작하는 주소여야 합니다. 예: https://xxxx.supabase.co');
-    if (!key) return fail('anon key를 입력하세요.');
-    if (isServiceRoleKey(key)) return fail('service_role 키는 사용할 수 없습니다. Supabase의 anon(공개) 키만 입력하세요.');
+    if (!key) return fail('공개 키(anon 또는 sb_publishable_…)를 입력하세요.');
+    if (isServiceRoleKey(key)) return fail('service_role·sb_secret_ 키는 사용할 수 없습니다. 공개 키(anon 또는 sb_publishable_…)만 입력하세요.');
     fail('연결 확인 중…');
     try {
       var res = await fetch(url + '/auth/v1/settings', { headers: { apikey: key } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
     } catch (e) {
-      return fail('연결 확인에 실패했습니다. URL·anon key·네트워크를 확인하세요. (' + (e && e.message ? e.message : e) + ')');
+      return fail('연결 확인에 실패했습니다. URL·공개 키·네트워크를 확인하세요. (' + (e && e.message ? e.message : e) + ')');
     }
-    try { localStorage.setItem(LS.SUPA, JSON.stringify({ url: url, anonKey: key })); } catch (e) {}
+    try { localStorage.setItem(LS.SUPA, JSON.stringify({ url: url, anonKey: key })); localStorage.removeItem(LS.FORCE_DEMO); } catch (e) {}
     location.reload();
   }
   async function submitPartner(form) {
@@ -1719,10 +1772,14 @@
         render(); return;
       }
       if (act === 'disconnect-supa') {
-        var hadLs = false;
-        try { hadLs = !!localStorage.getItem(LS.SUPA); localStorage.removeItem(LS.SUPA); } catch (err) {}
-        var g = window.JDRUM_ADMIN_SUPABASE;
-        if (!hadLs && g && g.url && g.anonKey) { toast('config.js에 연결 정보가 들어 있습니다. 저장소의 config.js를 비우면 데모 모드로 돌아갑니다.'); return; }
+        // 연결 해제 → 데모 모드로. config.js 기본 연결이 있으면 '체험(데모) 모드로 보기' 표시를 남겨 두어
+        // 새로고침 후에도 데모로 열리게 합니다.
+        try { localStorage.removeItem(LS.SUPA); } catch (err) {}
+        if (globalSupaCfg()) { try { localStorage.setItem(LS.FORCE_DEMO, '1'); } catch (err) {} }
+        location.reload(); return;
+      }
+      if (act === 'exit-demo') {
+        try { localStorage.removeItem(LS.FORCE_DEMO); } catch (err) {}
         location.reload(); return;
       }
       if (act === 'retry-boot') { S.ready = false; render(); boot(); return; }

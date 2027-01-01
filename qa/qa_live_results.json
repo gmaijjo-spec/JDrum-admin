@@ -1,7 +1,23 @@
 {
-  "url": "https://gmaijjo-spec.github.io/JDrum-admin/",
-  "total": 16,
+  "url": "http://127.0.0.1:8779/index.html",
+  "tested_at": "2027-01-02T00:50:15+09:00",
+  "schema_probe_status": [
+    401,
+    401
+  ],
+  "schema_notice_shown": false,
+  "total": 17,
   "fail": 0,
+  "auth_token_statuses": [
+    400
+  ],
+  "net_resource_logs_expected": [
+    "Failed to load resource: the server responded with a status of 401 ()",
+    "Failed to load resource: the server responded with a status of 400 ()",
+    "Failed to load resource: the server responded with a status of 401 ()"
+  ],
+  "js_errors": [],
+  "screenshot": "/workspace/work/jdrum-admin-web/live_supabase_login.png",
   "results": [
     {
       "step": "라이브 HTTP 200",
@@ -14,74 +30,79 @@
       "detail": "JDrum 관리자 · 협력사"
     },
     {
-      "step": "(데모) 배지 표시",
+      "step": "실전 로그인 모드: 이메일·비밀번호 폼 표시",
       "pass": true,
       "detail": ""
     },
     {
-      "step": "기본 권한 배지 메인",
+      "step": "연결된 Supabase URL 표시",
       "pass": true,
-      "detail": ""
+      "detail": "['연결된 Supabase: https://nsmyphrgrxmpgsedvwvm.supabase.co']"
     },
     {
-      "step": "메인 관리자 5탭",
+      "step": "스키마 실행됨(테이블 존재) → 초기화 안내 없이 로그인 폼",
+      "pass": true,
+      "detail": "{'probe_status': 401}"
+    },
+    {
+      "step": "체험(데모) 둘러보기 버튼",
+      "pass": true,
+      "detail": "체험(데모) 모드로 둘러보기 (로그인 없이)"
+    },
+    {
+      "step": "스크린샷 live_supabase_login.png 저장",
+      "pass": true,
+      "detail": "55754"
+    },
+    {
+      "step": "실제 Auth 응답: 잘못된 계정 → 맞지 않습니다 안내",
+      "pass": true,
+      "detail": "이메일 또는 비밀번호가 맞지 않습니다."
+    },
+    {
+      "step": "Auth 토큰 요청 응답 400/422 (공개 키 수락)",
+      "pass": true,
+      "detail": "[400]"
+    },
+    {
+      "step": "데모 전환: (데모) 배지·체험(데모) 모드",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 46,000원 | "
+    },
+    {
+      "step": "데모: 메인 관리자 5탭",
       "pass": true,
       "detail": "['summary', 'partners', 'members', 'requests', 'settings']"
     },
     {
-      "step": "요약 예상 매출 612,000원",
+      "step": "데모: 요약 예상 매출 612,000원",
       "pass": true,
       "detail": "612,000원"
     },
     {
-      "step": "서브: 3탭(요약·설정 숨김)",
+      "step": "설정: 연결 정보(URL·sb_publishable_) 표시",
       "pass": true,
-      "detail": "['partners', 'members', 'requests']"
+      "detail": "['https://nsmyphrgrxmpgsedvwvm.supabase.co', 'sb_publishable_nQ0_4riY6…']"
     },
     {
-      "step": "서브: 금액 미노출",
-      "pass": true,
-      "detail": ""
-    },
-    {
-      "step": "협력사: 자기 곳만",
+      "step": "설정: [실제 로그인 모드로 돌아가기] 버튼",
       "pass": true,
       "detail": ""
     },
     {
-      "step": "협력사: 청구 32,000원·입금 완료",
+      "step": "되돌아가기 → 로그인 화면 복귀",
       "pass": true,
       "detail": ""
     },
     {
-      "step": "제휴 강사: 우리 제자 6명·타사 숨김",
-      "pass": true,
-      "detail": ""
-    },
-    {
-      "step": "제휴 강사: 이번 달 정산 500,000원·강사료 750,000원",
-      "pass": true,
-      "detail": "이번 달 정산 |  | 2027년 1월 · 원스틱 드럼레슨 |  | 이번 달 정산 | 2027년 1월 | 제자 | 6명 · 월 회원비 합계 1,250,000원 | 연습실 임대료 (청구액) | 500,000원 | 강사료 정산 | 750,000원 | 회원비 구성"
-    },
-    {
-      "step": "제휴 강사: 악보 이용료 임대료에 무료 포함 배지",
-      "pass": true,
-      "detail": ""
-    },
-    {
-      "step": "제휴 강사: 회원비 구성 150,000×2 … 300,000×1",
-      "pass": true,
-      "detail": ""
-    },
-    {
-      "step": "제휴 강사: 정산 공식 15/20/25/30만 미리보기 PASS",
-      "pass": true,
-      "detail": "{'150000': '1명 기준 · 연습실 임대료 50,000원 · 강사료 100,000원', '200000': '1명 기준 · 연습실 임대료 100,000원 · 강사료 100,000원', '250000': '1명 기준 · 연습실 임대료 100,000원 · 강사료 150,000원', '300000': '1명 기준 · 연습실 임대료 100,000원 · 강사료 200,000원'}"
-    },
-    {
-      "step": "콘솔 에러 0",
+      "step": "콘솔 JS 치명 오류 0 (pageerror 0 · JS error 0)",
       "pass": true,
       "detail": "[]"
+    },
+    {
+      "step": "예상 밖 네트워크 오류 로그 없음(Failed to load resource)",
+      "pass": true,
+      "detail": "['Failed to load resource: the server responded with a status of 401 ()', 'Failed to load resource: the server responded with a status of 400 ()', 'Failed to load resource: the server responded with a status of 401 ()']"
     }
   ]
 }

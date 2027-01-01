@@ -1,5 +1,5 @@
 {
-  "total": 29,
+  "total": 40,
   "fail": 0,
   "results": [
     {
@@ -171,7 +171,73 @@
       "detail": ""
     },
     {
-      "scenario": "S7-콘솔",
+      "scenario": "S7-DB미초기화",
+      "step": "로그인 화면에 DB 초기화(schema.sql) 실행 필요 안내",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 |  | 이메일과 비밀번호로 로그인하세요. |  | DB 초기화(schema.sql) 실행 필요 | Supabase 프로젝트에 아직 테이블이 없습니다. Supabase SQL Editor에서 supabase/schema.sql 전체를 실행한 뒤 새로고침해 주세요. schema.sql 보기 | 이메일 | 비밀번호 |  | 로그인 |  | 연결된 Supabase: https://stub.supabase.co |  | "
+    },
+    {
+      "scenario": "S7-DB미초기화",
+      "step": "로그인 후에도 같은 안내(권한 없음 오해 없음)",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 |  | 이메일과 비밀번호로 로그인하세요. |  | DB 초기화(schema.sql) 실행 필요 | Supabase 프로젝트에 아직 테이블이 없습니다. Supabase SQL Editor에서 supabase/schema.sql 전체를 실행한 뒤 새로고침해 주세요. schema.sql 보기 | 이메일 | 비밀번호 |  | 로그인 |  | 연결된 Supabase: https://stub.supabase.co |  | "
+    },
+    {
+      "scenario": "S7-DB미초기화",
+      "step": "DB 미초기화 시 jd_sync_payments 호출 안 함",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "scenario": "S7-DB미초기화",
+      "step": "스키마 실행 후 새로고침 → 안내 사라진 로그인 화면",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S7-DB미초기화",
+      "step": "스키마 실행 후 owner 로그인 → 요약 612,000원 복구",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 | 메인 | 로그아웃 | owner@test.kr · 메인 관리자 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 39,000원 | 미입금 (5건) | 573,000원 | 항목별 예상 매출 | 동호회"
+    },
+    {
+      "scenario": "S8-데모전환",
+      "step": "로그인 화면에 체험(데모) 둘러보기 버튼",
+      "pass": true,
+      "detail": "연결 해제하고 체험(데모) 모드로 보기"
+    },
+    {
+      "scenario": "S8-데모전환",
+      "step": "누르면 로그인 없이 데모 모드((데모) 배지·요약 612,000원)",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 46,000원 | 미입금 (4건) | 566,000원 | 항목별 예상 매출 | 동호회 1곳 · 16명"
+    },
+    {
+      "scenario": "S8-데모전환",
+      "step": "localStorage: 연결 해제 + 데모 표시 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S8-데모전환",
+      "step": "설정 카드: 실제 로그인 모드로 돌아가기 버튼·연결 정보 표시",
+      "pass": true,
+      "detail": "['Supabase 연결 | 체험(데모) 모드 |  | Project URL과 공개 키(anon public key 또는 sb_publishable_…)를 넣으면 이메일·비밀번호 로그인과 DB RLS 권한 강제가 켜집니다. ser', 'https://nsmyphrgrxmpgsedvwvm.supabase.co']"
+    },
+    {
+      "scenario": "S8-데모전환",
+      "step": "sb_secret_ 키 저장 거부",
+      "pass": true,
+      "detail": "service_role·sb_secret_ 키는 사용할 수 없습니다. 공개 키(anon 또는 sb_publishable_…)만 입력하세요."
+    },
+    {
+      "scenario": "S8-데모전환",
+      "step": "돌아가기 → 스텁 로그인 화면 복귀",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 |  | 이메일과 비밀번호로 로그인하세요. |  | 이메일 | 비밀번호 |  | 로그인 |  | 연결된 Supabase: https://stub.supabase.co |  | 연결 해제하고 체험(데모) 모드로 보기"
+    },
+    {
+      "scenario": "S9-콘솔",
       "step": "콘솔 에러 0 · pageerror 0",
       "pass": true,
       "detail": "[]"

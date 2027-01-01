@@ -237,6 +237,9 @@ a{color:inherit}
 .hint{font-size:12px; color:var(--quiet); line-height:1.5; margin:2px 0 10px}
 .hintbox{background:var(--fill); border-radius:12px; padding:10px 12px; font-size:12px; color:var(--quiet); line-height:1.55; margin:0 0 12px}
 .hintbox b{color:var(--text); font-weight:800}
+.hintbox.warn{background:#FEF3C7; color:#7C2D12}
+.hintbox.warn b{color:#7C2D12}
+@media (prefers-color-scheme: dark){.hintbox.warn{background:rgba(245,158,11,.18); color:#FCD34D}.hintbox.warn b{color:#FCD34D}}
 .danger-zone{margin-top:16px}
 .danger-zone .btn{width:100%}
 

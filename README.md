@@ -13,9 +13,12 @@ JDrum 연습실의 **관리자(메인·서브)** 와 **협력사 회장님·제�
 
 | 모드 | 언제 | 저장 | 로그인 |
 | --- | --- | --- | --- |
-| **① 체험(데모) 모드** (기본) | Supabase 연결 전 · 첫 방문 | 브라우저 `localStorage` | 없음 · **4개 역할을 원탭 전환** |
-| **② 실제 Supabase 모드** | Project URL + `anon key` 설정 후 | Supabase PostgreSQL | 이메일·비밀번호 + **DB RLS 권한 강제** |
+| **① 실제 Supabase 모드** (기본) | `config.js`에 프로젝트 연결이 들어 있음 | Supabase PostgreSQL | 이메일·비밀번호 + **DB RLS 권한 강제** |
+| **② 체험(데모) 모드** | 로그인 화면 아래 `체험(데모) 모드로 둘러보기`를 누른 경우 · Supabase 연결 해제 후 | 브라우저 `localStorage` | 없음 · **4개 역할을 원탭 전환** |
 
+- 이 저장소의 `config.js`에는 재오 님의 Supabase 프로젝트(`nsmyphrgrxmpgsedvwvm`)와 **공개(publishable) 키** `sb_publishable_…`가 들어 있어, 라이브 페이지를 열면 열매 **이메일·비밀번호 로그인 화면**이 뜹니다.
+- Supabase에 아직 `schema.sql`을 실행하지 않은 상태라면 로그인 화면에 **`DB 초기화(schema.sql) 실행 필요`** 안내가 함께 뜹니다 → [`docs/supabase-setup-step.md`](docs/supabase-setup-step.md) 1~3번을 한 번 실행하세요.
+- 로그인 화면 아래 **`체험(데모) 모드로 둘러보기 (로그인 없이)`**를 누르면 로그인 없이 데모로 열립니다(브라우저에만 기억되며, `설정 → Supabase 연결 → 실제 로그인 모드로 돌아가기`로 되돌아옵니다).
 - 데모 모드에서는 상단에 **`(데모)`** 배지가 항상 표시되고, 우측 역할 배지(메인 ▾)를 누르면 **메인 관리자 / 서브 관리자 / 협력사 회장님 / 제휴 강사** 4개 역할을 오가며 모든 화면과 권한 분리를 직접 눌러 검증할 수 있습니다.
 - 같은 체험 데이터를 역할마다 다르게 봅니다. (예: 협력사 회장님은 자기 곳만, 제휴 강사는 자기 제자와 정산만)
 - 데모 데이터는 [설정 → 체험 데이터 초기화]로 처음 상태로 되돌릴 수 있습니다.
@@ -49,22 +52,27 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 
 ---
 
-## 3. Supabase 3분 연결 가이드
+## 3. Supabase 연결 가이드 (첫 실행)
 
-1. **프로젝트 만들기** — https://supabase.com 에서 무료 플랜 프로젝트 생성 (리전: Seoul 권장).
+> 이 저장소는 이미 프로젝트 연결(`config.js`)이 들어 있습니다. 첫 1회만 아래를 실행하면 됩니다 — 자세한 순서는 [`docs/supabase-setup-step.md`](docs/supabase-setup-step.md).
+
+1. **프로젝트** — `https://nsmyphrgrxmpgsedvwvm.supabase.co` (Supabase 무료 플랜, `config.js`에 연결됨).
 2. **스키마 적용** — 좌측 **SQL Editor → New query** 에 이 저장소의 [`supabase/schema.sql`](supabase/schema.sql) 전체를 붙여넣고 **Run**.
-   - 8개 테이블(`profiles`, `pricing_config`, `partners`, `partner_members`, `members`, `payments`, `score_requests`, `audit_logs`)과 RLS 정책, 감사 로그 트리거, `jd_sync_payments()` 함수가 한 번에 만들어집니다.
-3. **계정 만들기** — **Authentication → Users → Add user** 로 이메일·비밀번호 계정을 만든 뒤, SQL Editor에서 `schema.sql` 맨 아래 주석의 예시처럼 `profiles` 행을 넣어 권한을 지정합니다.
-   - 메인 관리자: `role = 'owner'`
+   - 8개 테이블(`profiles`, `pricing_config`, `partners`, `partner_members`, `members`, `payments`, `score_requests`, `audit_logs`)과 RLS 정책 28개, 보호·감사 트리거, `jd_sync_payments()` 함수가 한 번에 만들어집니다.
+3. **계정 만들기** — **Authentication → Users → Add user** 로 이메일·비밀번호 계정을 만들고, `profiles` 행으로 권한을 지정합니다.
+   - 메인 관리자(첫 `owner`) 1줄 SQL:
+     ```sql
+     insert into public.profiles (id, name, role, active) values ('<USER_UUID>', '정재오', 'owner', true) on conflict (id) do update set name = excluded.name, role = 'owner', active = true;
+     ```
    - 서브 관리자: `role = 'sub_admin'`
    - 협력사회장: `role = 'partner_admin'`, `partner_id = <해당 partners 행 id>`
    - 제휴 강사: `role = 'instructor_admin'`, `partner_id = <해당 제휴 강사 partners 행 id>`
-4. **anon 키 확인** — **Project Settings → API** 에서 `Project URL` 과 `anon public` 키를 복사합니다. (`service_role` 키는 절대 사용하지 않습니다.)
-5. **앱에 연결** — JDrum 관리자 페이지를 열고 **(데모) 메인 관리자 상태에서 `설정 → Supabase 연결`** 에 URL과 anon key를 붙여넣고 **[연결 저장]**.
+4. **공개 키 확인** — **Project Settings → API Keys** 의 `Publishable key`(`sb_publishable_…`) 또는 `anon public` 키. (`service_role`·`sb_secret_` 키는 절대 사용하지 않습니다.)
+5. **앱에 연결** — `config.js`의 `window.JDRUM_ADMIN_SUPABASE`에 URL과 공개 키가 들어 있습니다. 다른 프로젝트로 바꾸려면 그 값을 고치거나 **`설정 → Supabase 연결`** 에서 저장하세요.
    - 저장하면 새로고침되며 **이메일·비밀번호 로그인 화면**으로 바뀝니다.
    - 로그인하면 DB RLS로 권한이 강제되는 실제 모드로 동작합니다.
-   - 연결 정보를 모든 방문자에게 기본 적용하려면 `config.js`의 `window.JDRUM_ADMIN_SUPABASE` 에 넣어 두어도 됩니다. (anon 공개 키만!)
-6. **연결 해제** — 로그인 화면 아래 [연결 해제하고 체험(데모) 모드로 보기] 또는 `설정 → Supabase 연결 → 연결 해제`.
+   - `@supabase/supabase-js` v2 최신 CDN은 `sb_publishable_…` 키로 `createClient`·REST(`apikey`/`Authorization: Bearer`)·Auth 로그인 모두 정상 동작합니다(2027-01-02 실측).
+6. **체험(데모)으로 보기 / 연결 해제** — 로그인 화면 아래 [체험(데모) 모드로 둘러보기] 또는 `설정 → Supabase 연결 → 연결 해제`. 데모에서 `설정 → Supabase 연결 → 실제 로그인 모드로 돌아가기`로 복귀합니다.
 
 > 메인 관리자로 로그인해 **요약** 탭을 열면 이번 달 `payments`가 자동 생성·갱신됩니다(`jd_sync_payments` RPC). 매달 첫 방문 시 한 번 열어 주세요.
 
@@ -135,16 +143,19 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 ├── index.html              # 앱 셸
 ├── app.js                  # 전체 로직 (데모 저장소 · Supabase 어댑터 · 렌더 · 이벤트)
 ├── styles.css              # 모바일 우선 스타일 (라이트/다크)
-├── config.js               # (선택) 배포 기본 Supabase 연결 — 비워 두면 데모 모드
+├── config.js               # 배포 기본 Supabase 연결 — 실제 프로젝트 URL + 공개(sb_publishable_) 키
+├── docs/
+│   └── supabase-setup-step.md  # 첫 실행 단계(schema.sql → 계정 → 첫 owner 1줄 SQL)
 ├── manifest.json           # PWA 매니페스트
 ├── icons/                  # 앱 아이콘
 ├── supabase/
 │   └── schema.sql          # 8개 테이블 + RLS + 감사 로그 트리거 + 정산 공식 함수
+├── live_supabase_login.png # 라이브 로그인 화면 스크린샷(실제 Supabase 연결)
 ├── screenshots/            # owner_summary.png · instructor_view.png · sub_admin_view.png
 └── qa/
-    ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (138항목 → qa_results.json)
-    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태) 스텁 검증 29항목
-    └── qa_live.py               # 라이브 GitHub Pages 최종 검증 16항목
+    ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (데모 모드)
+    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·DB 미초기화·데모 전환) 스텁 검증
+    └── qa_live.py               # 라이브 GitHub Pages 로그인 화면·데모 전환 실전 검증
 ```
 
 ---
@@ -152,8 +163,8 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 ## 8. 보안·운영 원칙
 
 - 공개 페이지·소스 코드에 **실제 계좌번호, 개인 연락처, `service_role` 키를 넣지 않습니다.** 데모 데이터의 이름·전화번호는 모두 가상(`010-0000-000x`)입니다.
-- 프론트에는 **공개 `anon key`** 만 사용하며, 실제 권한 분리는 **DB RLS**가 강제합니다.
-- 앱은 URL·키 입력 시 `service_role` 키를 감지해 저장을 거부합니다.
+- 프론트에는 **공개 키**(`sb_publishable_…` 또는 `anon public`)만 사용하며, 실제 권한 분리는 **DB RLS**가 강제합니다.
+- 앱은 URL·키 입력 시 `service_role`·`sb_secret_` 키를 감지해 저장을 거부합니다.
 - 모든 데이터 변경은 `audit_logs`에 자동 기록되어 메인 관리자가 **설정 → 감사 로그**에서 확인할 수 있습니다.
 - Supabase 무료 프로젝트는 7일 이상 완전 비활성이면 일시 정지될 수 있으니, 운영 시 주 1회 이상 접속을 권장합니다.
 

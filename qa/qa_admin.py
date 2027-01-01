@@ -54,8 +54,9 @@ with sync_playwright() as p:
     pg.on('dialog', lambda d: d.dismiss())
 
     def boot_fresh(role='owner'):
+        # config.js에 실제 Supabase 연결이 들어 있어도 데모 모드로 검증하도록 FORCE_DEMO 표시를 넣는다.
         pg.goto(URL, wait_until='load')
-        pg.evaluate("(role) => { localStorage.clear(); localStorage.setItem('jdrum_admin_role', role); }", role)
+        pg.evaluate("(role) => { localStorage.clear(); localStorage.setItem('jdrum_admin_role', role); localStorage.setItem('jdrum_admin_demo_force', '1'); }", role)
         pg.reload(wait_until='load')
         pg.wait_for_timeout(250)
 

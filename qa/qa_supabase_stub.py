@@ -73,7 +73,7 @@ STUB = r"""
   var month = '2027-01';
   DB.payments.forEach(function(p){ p.month = month; });
 
-  var state = { session: null, cb: null, rpcCalls: [] };
+  var state = { session: null, cb: null, rpcCalls: [], failMode: (function(){ try { return localStorage.getItem('__stub_failMode'); } catch(e) { return null; } })() };
   function emailOf(s){ return s && s.user ? s.user.email : ''; }
   function profileOf(){ var e = emailOf(state.session); var uid = state.session && state.session.user ? state.session.user.id : null;
     for (var i=0;i<DB.profiles.length;i++) if (DB.profiles[i].id === uid) return DB.profiles[i]; return null; }
@@ -82,6 +82,7 @@ STUB = r"""
 
   function exec(q){
     var t = q.name, rows = DB[t] || [];
+    if (state.failMode === 'PGRST205') return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public." + t + "' in the schema cache" } };
     var role = roleOf(), partnerId = partnerOf();
     if (t === 'partners' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.id === partnerId; });
     if (t === 'partner_members' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.partner_id === partnerId; });
@@ -267,7 +268,42 @@ with sync_playwright() as p:
     pg.click('[data-act="logout"]'); pg.wait_for_timeout(300)
     rec('S6-권한없음', '로그아웃 → 로그인 화면', pg.locator('#f-email').count() == 1)
 
-    rec('S7-콘솔', '콘솔 에러 0 · pageerror 0', len(errors) == 0, errors)
+    # ── S7: DB 미초기화(PGRST205) → 친절한 'DB 초기화(schema.sql) 실행 필요' 안내 ──
+    pg.evaluate("() => { localStorage.setItem('__stub_failMode', 'PGRST205'); }")
+    pg.reload(wait_until='load'); pg.wait_for_timeout(400)
+    t = pg.inner_text('body')
+    rec('S7-DB미초기화', '로그인 화면에 DB 초기화(schema.sql) 실행 필요 안내', pg.locator('#dbNotReadyNote').count() == 1 and 'DB 초기화(schema.sql) 실행 필요' in t and pg.locator('#f-email').count() == 1, t[:220].replace('\n', ' | '))
+    login('owner@test.kr')
+    t = pg.inner_text('body')
+    rec('S7-DB미초기화', '로그인 후에도 같은 안내(권한 없음 오해 없음)', pg.locator('#dbNotReadyNote').count() == 1 and '관리자 권한이 없습니다' not in t and pg.locator('#f-email').count() == 1, t[:220].replace('\n', ' | '))
+    rec('S7-DB미초기화', 'DB 미초기화 시 jd_sync_payments 호출 안 함', pg.evaluate("() => window.__stubState.rpcCalls.length") == 0, pg.evaluate("() => window.__stubState.rpcCalls.length"))
+    pg.evaluate("() => { localStorage.removeItem('__stub_failMode'); }")
+    pg.reload(wait_until='load'); pg.wait_for_timeout(400)
+    rec('S7-DB미초기화', '스키마 실행 후 새로고침 → 안내 사라진 로그인 화면', pg.locator('#dbNotReadyNote').count() == 0 and pg.locator('#f-email').count() == 1)
+    login('owner@test.kr')
+    rec('S7-DB미초기화', '스키마 실행 후 owner 로그인 → 요약 612,000원 복구', pg.locator('#dbNotReadyNote').count() == 0 and '612,000' in pg.inner_text('#summaryTotal'), pg.inner_text('body')[:140].replace('\n', ' | '))
+    logout()
+
+    # ── S8: 체험(데모) 모드 전환·복귀 (config.js 연결이 있어도) ──
+    rec('S8-데모전환', '로그인 화면에 체험(데모) 둘러보기 버튼', pg.locator('[data-act="disconnect-supa"]').count() == 1 and '체험(데모) 모드로' in pg.inner_text('[data-act="disconnect-supa"]'), pg.inner_text('[data-act="disconnect-supa"]'))
+    pg.click('[data-act="disconnect-supa"]')
+    pg.wait_for_timeout(700)
+    t = pg.inner_text('body')
+    rec('S8-데모전환', '누르면 로그인 없이 데모 모드((데모) 배지·요약 612,000원)', '(데모)' in t and '체험(데모) 모드' in t and '612,000' in pg.inner_text('#summaryTotal'), t[:160].replace('\n', ' | '))
+    rec('S8-데모전환', 'localStorage: 연결 해제 + 데모 표시 저장', pg.evaluate("() => localStorage.getItem('jdrum_admin_supa') === null && localStorage.getItem('jdrum_admin_demo_force') === '1'"))
+    pg.click('button.tab[data-tab="settings"]'); pg.wait_for_timeout(200)
+    sc = pg.inner_text('#supaCard')
+    rec('S8-데모전환', '설정 카드: 실제 로그인 모드로 돌아가기 버튼·연결 정보 표시', pg.locator('[data-act="exit-demo"]').count() == 1 and 'nsmyphrgrxmpgsedvwvm.supabase.co' in pg.input_value('#f-supa-url') and pg.input_value('#f-supa-key').startswith('sb_publishable_'), [sc[:120].replace('\n', ' | '), pg.input_value('#f-supa-url')])
+    # sb_secret_ 키 거부
+    pg.fill('#f-supa-key', 'sb_secret_abcdef123456')
+    pg.click('#supaForm button[type="submit"]'); pg.wait_for_timeout(150)
+    rec('S8-데모전환', 'sb_secret_ 키 저장 거부', 'sb_secret_' in pg.inner_text('#supaErr'), pg.inner_text('#supaErr'))
+    # 돌아가기 전에 스텁 연결을 넣어 두어 복귀 후 스텁 로그인 화면으로 오게 한다
+    pg.evaluate("() => { localStorage.setItem('jdrum_admin_supa', JSON.stringify({ url:'https://stub.supabase.co', anonKey:'sb_publishable_stub' })); }")
+    pg.click('[data-act="exit-demo"]'); pg.wait_for_timeout(700)
+    rec('S8-데모전환', '돌아가기 → 스텁 로그인 화면 복귀', pg.locator('#f-email').count() == 1 and 'stub.supabase.co' in pg.inner_text('body') and pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force') === null"), pg.inner_text('body')[:140].replace('\n', ' | '))
+
+    rec('S9-콘솔', '콘솔 에러 0 · pageerror 0', len(errors) == 0, errors)
     b.close()
 
 fails = [r for r in results if not r['pass']]

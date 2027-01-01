@@ -339,6 +339,18 @@ create policy audit_select on public.audit_logs for select to authenticated
   using (public.jd_is_owner());
 
 -- ═════════════════════════════════════════════════════════════
+-- 테이블 권한 (GRANT) — 로그인 사용자(authenticated)에게만, 비로그인(anon)에는 주지 않음
+--   행 단위 접근은 위 RLS 정책이 강제합니다. 프로젝트 기본 권한 설정과 무관하게
+--   동작하도록 명시해 둡니다. (anon은 어떤 테이블에도 권한 없음 → 비로그인 조회 불가)
+-- ═════════════════════════════════════════════════════════════
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles, public.pricing_config, public.partners,
+  public.partner_members, public.members, public.payments, public.score_requests to authenticated;
+grant select on public.audit_logs to authenticated;   -- 기록은 감사 트리거(Security Definer)만
+revoke all on public.profiles, public.pricing_config, public.partners, public.partner_members,
+  public.members, public.payments, public.score_requests, public.audit_logs from anon;
+
+-- ═════════════════════════════════════════════════════════════
 -- 쓰기 보호 트리거 (RLS로 막지 못하는 '열 단위' 규칙 보강)
 -- ═════════════════════════════════════════════════════════════
 
