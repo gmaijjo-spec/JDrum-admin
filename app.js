@@ -1,0 +1,1771 @@
+/*!
+ * JDrum 관리자 · 협력사 별도 웹앱 (정적 SPA)
+ * - 브랜드: JDrum / JDrum 연습실
+ * - 모드 ① 체험(데모): localStorage 저장 · 4개 역할 원탭 전환
+ * - 모드 ② 실제 Supabase: 이메일·비밀번호 로그인 + DB RLS 권한 강제 (anon key만 사용)
+ * - 제휴 강사 정산 공식: 연습실 임대료 = min(max(회원비 - 강사료 고정액, 0), 임대료 상한), 강사료 = 회원비 - 임대료
+ */
+(function () {
+  'use strict';
+
+  /* ═════════════════════════ 상수 ═════════════════════════ */
+  var LS = { DEMO: 'jdrum_admin_demo_v1', ROLE: 'jdrum_admin_role', SUPA: 'jdrum_admin_supa' };
+  var SUPABASE_CDN = [
+    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+    'https://unpkg.com/@supabase/supabase-js@2'
+  ];
+  var JDRUM_URL = 'https://gmaijjo-spec.github.io/JDrum/';
+  var DEFAULT_CFG = {
+    personal_monthly: 7000,
+    club_base: 30000, club_limit: 15, club_extra: 2000,
+    academy_base: 50000, academy_limit: 30, academy_extra: 2000,
+    instructor_base: 100000, instructor_rent_cap: 100000,
+    bank_notice: ''
+  };
+  var QUICK_FEES = [
+    { v: 150000, l: '15만' }, { v: 200000, l: '20만' }, { v: 250000, l: '25만' }, { v: 300000, l: '30만' }
+  ];
+  var ROLE_META = {
+    owner: { label: '메인', full: '메인 관리자', cls: 'rb-owner', desc: '매출 요약 · 요금 설정 · 입금 확정 · 삭제까지' },
+    sub_admin: { label: '서브', full: '서브 관리자', cls: 'rb-sub', desc: '회원 관리와 요청 큐 정리 (매출·요금·삭제 숨김)' },
+    partner_admin: { label: '협력사', full: '협력사 회장님', cls: 'rb-partner', desc: '우리 동호회·학원 회원과 이번 달 청구만' },
+    instructor_admin: { label: '제휴 강사', full: '제휴 강사', cls: 'rb-instructor', desc: '우리 제자와 이번 달 임대료·강사료 정산만' }
+  };
+  var TABS_BY_ROLE = {
+    owner: ['summary', 'partners', 'members', 'requests', 'settings'],
+    sub_admin: ['partners', 'members', 'requests'],
+    partner_admin: ['our', 'bill', 'requests'],
+    instructor_admin: ['our', 'bill', 'requests']
+  };
+  var TAB_META = {
+    summary: { label: '요약', icon: 'summary' },
+    partners: { label: '협력사', icon: 'partners' },
+    members: { label: '개인·레슨', icon: 'members' },
+    requests: { label: '요청 큐', icon: 'requests' },
+    settings: { label: '설정', icon: 'settings' },
+    our: { label: '우리 회원', icon: 'our' },
+    bill: { label: '이번 달 청구', icon: 'bill' }
+  };
+  var TYPE_LABEL = { club: '동호회', academy: '학원', instructor: '제휴 강사', personal: '개인 악보회원', lesson: '레슨회원' };
+  var TABLE_LABEL = {
+    partners: '협력사', partner_members: '협력사 회원', members: '개인·레슨 회원', payments: '입금',
+    pricing_config: '요금 기준', score_requests: '요청 큐', profiles: '계정'
+  };
+  var REQ_STATUS = { waiting: '대기', in_progress: '채보중', done: '완료' };
+  var REQ_STATUS_ORDER = ['waiting', 'in_progress', 'done'];
+  var PRIORITY_LABEL = { high: '높음', normal: '보통' };
+  var REQ_TYPES = ['레슨회원', '개인', '협력사'];
+  var PAY_LABEL = { paid: '입금 완료', pending_confirm: '확인 요청', unpaid: '미입금' };
+  var PAY_CLS = { paid: 'pay-paid', pending_confirm: 'pay-pending', unpaid: 'pay-unpaid' };
+  var DEMO_ACCOUNT = {
+    owner: { name: '메인 관리자', partner_id: null },
+    sub_admin: { name: '서브 관리자', partner_id: null },
+    partner_admin: { name: '김하모 회장', partner_id: 'demo-club' },
+    instructor_admin: { name: '이스틱 강사', partner_id: 'demo-inst' }
+  };
+  var ICONS = {
+    summary: '<svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M6 20v-9"/><path d="M12 20V4"/><path d="M18 20v-6"/></svg>',
+    partners: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    members: '<svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    requests: '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    our: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    bill: '<svg viewBox="0 0 24 24"><path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22V2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>'
+  };
+
+  /* ═════════════════════════ 상태 ═════════════════════════ */
+  var S = {
+    mode: 'demo', ready: false, fatal: '', month: '',
+    authEmail: '', userId: null, profile: null,
+    tab: '', detailPartnerId: null, filter: 'all',
+    cfg: null, partners: [], pms: [], members: [], requests: [], audit: [], bills: [],
+    supaCfg: null, sheet: null, loginError: ''
+  };
+  var DEMO = null; // 데모 저장소 (localStorage JSON)
+  var DB = { sb: null };
+
+  /* ═════════════════════════ 유틸 ═════════════════════════ */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;';
+    });
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function monthOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1); }
+  function fmtMonth(mk) { var p = String(mk || '').split('-'); return p[0] + '년 ' + Number(p[1]) + '월'; }
+  function nowIso() { return new Date().toISOString(); }
+  function isoAgo(ms) { return new Date(Date.now() - ms).toISOString(); }
+  function num(n) { return Number(n || 0).toLocaleString('ko-KR'); }
+  function num0(n) { var x = Number(n); return isFinite(x) ? x : 0; }
+  function won(n) { return num(Math.round(Number(n) || 0)) + '원'; }
+  function uid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = Math.random() * 16 | 0; var v = c === 'x' ? r : (r & 3 | 8); return v.toString(16);
+    });
+  }
+  function fmtDT(iso) {
+    if (!iso) return '';
+    var d = new Date(iso); if (isNaN(d.getTime())) return String(iso).slice(0, 16);
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function daysUntil(dateStr) {
+    if (!dateStr) return null;
+    var p = String(dateStr).slice(0, 10).split('-').map(Number);
+    var t = new Date(); var a = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    return Math.round((new Date(p[0], p[1] - 1, p[2]) - a) / 86400000);
+  }
+  function addDaysStr(n) { var d = new Date(); d.setDate(d.getDate() + n); return ymd(d); }
+  function dateStrPlus(n) { return addDaysStr(n); }
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function findById(arr, id) {
+    for (var i = 0; i < (arr || []).length; i++) if (arr[i].id === id) return arr[i];
+    return null;
+  }
+  function val(id) { var el = document.getElementById(id); return el ? String(el.value == null ? '' : el.value) : ''; }
+  function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
+  function toast(msg) {
+    var el = document.getElementById('toast'); if (!el) return;
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+  function normalizeCfg(o) {
+    o = (o && typeof o === 'object') ? o : {};
+    function n(v, d) { var x = Number(v); return isFinite(x) && x >= 0 ? Math.round(x) : d; }
+    return {
+      personal_monthly: n(o.personal_monthly, DEFAULT_CFG.personal_monthly),
+      club_base: n(o.club_base, DEFAULT_CFG.club_base),
+      club_limit: n(o.club_limit, DEFAULT_CFG.club_limit),
+      club_extra: n(o.club_extra, DEFAULT_CFG.club_extra),
+      academy_base: n(o.academy_base, DEFAULT_CFG.academy_base),
+      academy_limit: n(o.academy_limit, DEFAULT_CFG.academy_limit),
+      academy_extra: n(o.academy_extra, DEFAULT_CFG.academy_extra),
+      instructor_base: n(o.instructor_base, DEFAULT_CFG.instructor_base),
+      instructor_rent_cap: n(o.instructor_rent_cap, DEFAULT_CFG.instructor_rent_cap),
+      bank_notice: typeof o.bank_notice === 'string' ? o.bank_notice : ''
+    };
+  }
+  function headPrefix(type) { return type === 'academy' ? '원장' : type === 'instructor' ? '강사' : '회장'; }
+  function isExcludedReq(r) { return /\((예시|테스트)\)|（(예시|테스트)）/.test(String(r && r.title || '')); }
+
+  /* ═════════════════════════ 계산 (정산 공식) ═════════════════════════ */
+  /* 제휴 강사 정산: 연습실 임대료 = min(max(회원비 - 강사료 고정액, 0), 임대료 상한), 강사료 = 회원비 - 임대료 */
+  function instSplit(fee, cfg) {
+    var f = Math.max(0, Math.round(Number(fee) || 0));
+    var base = Number(cfg && cfg.instructor_base != null ? cfg.instructor_base : DEFAULT_CFG.instructor_base);
+    var cap = Number(cfg && cfg.instructor_rent_cap != null ? cfg.instructor_rent_cap : DEFAULT_CFG.instructor_rent_cap);
+    var rent = Math.min(Math.max(f - base, 0), cap);
+    return { fee: f, rent: rent, pay: f - rent };
+  }
+  function memberBillable(m, month) {
+    if (!m || m.status !== 'active') return false;
+    if (m.expires_at && String(m.expires_at).slice(0, 10) < month + '-01') return false;
+    return true;
+  }
+  function memberState(m) {
+    if (m.status === 'paused') return { code: 'paused', label: '휴회', cls: 'b-pause' };
+    if (m.expires_at) {
+      var d = daysUntil(m.expires_at);
+      if (d < 0) return { code: 'expired', label: '만료됨', cls: 'b-expired' };
+      if (d === 0) return { code: 'soon', label: '오늘 만료', cls: 'b-soon' };
+      if (d <= 14) return { code: 'soon', label: '만료 D-' + d, cls: 'b-soon' };
+    }
+    return { code: 'active', label: '활동', cls: 'b-active' };
+  }
+  function stateBadge(st) { return '<span class="badge ' + st.cls + '">' + st.label + '</span>'; }
+
+  /* ═════════════════════════ 데모 데이터 ═════════════════════════ */
+  function demoProfile(role) {
+    var a = DEMO_ACCOUNT[role] || DEMO_ACCOUNT.owner;
+    return { id: 'demo-' + role, name: a.name, role: role, partner_id: a.partner_id, active: true };
+  }
+  function seedDemo() {
+    var month = monthOf(new Date());
+    var created = isoAgo(86400000 * 3);
+    var partners = [
+      { id: 'demo-club', name: '리듬 드럼동호회', type: 'club', manager_name: '김하모', phone: '010-0000-0001', memo: '매주 토요일 오후 합주 · 초보 환영', active: true, created_at: created },
+      { id: 'demo-acad', name: '스틱 음악학원', type: 'academy', manager_name: '박원장', phone: '010-0000-0002', memo: '방과 후 드럼반 운영', active: true, created_at: created },
+      { id: 'demo-inst', name: '원스틱 드럼레슨', type: 'instructor', manager_name: '이스틱', phone: '010-0000-0003', memo: '개인 레슨 제자 6명', active: true, created_at: created }
+    ];
+    var pms = [];
+    var i;
+    for (i = 1; i <= 17; i++) {
+      pms.push({ id: 'demo-pm-c' + pad2(i), partner_id: 'demo-club', name: '동호회 회원 ' + pad2(i), phone_last4: pad2(i) + '01', fee: 0, status: i === 17 ? 'paused' : 'active', note: i === 17 ? '다음 달 합류 예정' : '', created_at: created });
+    }
+    for (i = 1; i <= 31; i++) {
+      pms.push({ id: 'demo-pm-a' + pad2(i), partner_id: 'demo-acad', name: '학원 수강생 ' + pad2(i), phone_last4: pad2(i) + '02', fee: 0, status: 'active', note: '', created_at: created });
+    }
+    var fees = [150000, 150000, 200000, 200000, 250000, 300000];
+    fees.forEach(function (f, idx) {
+      pms.push({ id: 'demo-pm-i' + pad2(idx + 1), partner_id: 'demo-inst', name: '제자 ' + pad2(idx + 1), phone_last4: pad2(idx + 1) + '03', fee: f, status: 'active', note: idx === 0 ? '입문 3개월차' : '', created_at: created });
+    });
+    var members = [
+      { id: 'demo-m-p1', name: '개인회원 01', phone: '010-0000-0101', kind: 'personal', status: 'active', expires_at: null, note: '', created_at: created },
+      { id: 'demo-m-p2', name: '개인회원 02', phone: '010-0000-0102', kind: 'personal', status: 'active', expires_at: dateStrPlus(12), note: '', created_at: created },
+      { id: 'demo-m-p3', name: '개인회원 03', phone: '010-0000-0103', kind: 'personal', status: 'active', expires_at: null, note: '', created_at: created },
+      { id: 'demo-m-p4', name: '개인회원 04', phone: '010-0000-0104', kind: 'personal', status: 'active', expires_at: null, note: '악보 3곡 신청', created_at: created },
+      { id: 'demo-m-l1', name: '레슨회원 01', phone: '010-0000-0201', kind: 'lesson', status: 'active', expires_at: null, note: '레슨 무료 악보 열람', created_at: created },
+      { id: 'demo-m-l2', name: '레슨회원 02', phone: '010-0000-0202', kind: 'lesson', status: 'active', expires_at: null, note: '', created_at: created }
+    ];
+    var requests = [
+      { id: 'demo-rq1', title: 'Hotel California', artist: 'Eagles', youtube_url: 'https://www.youtube.com/watch?v=09839DpTctU', requester_id: null, requester_name: '리듬 드럼동호회', requester_type: '협력사', priority: 'high', status: 'waiting', note: '인트로 필인 포함', created_at: isoAgo(86400000 * 2) },
+      { id: 'demo-rq2', title: 'Superstition', artist: 'Stevie Wonder', youtube_url: '', requester_id: null, requester_name: '개인회원 01', requester_type: '개인', priority: 'normal', status: 'waiting', note: '', created_at: isoAgo(86400000 * 1) },
+      { id: 'demo-rq3', title: 'Take Five', artist: 'The Dave Brubeck Quartet', youtube_url: '', requester_id: null, requester_name: '레슨회원 01', requester_type: '레슨회원', priority: 'normal', status: 'in_progress', note: '5/4 박자', created_at: isoAgo(86400000 * 3) },
+      { id: 'demo-rq4', title: 'Rosanna', artist: 'TOTO', youtube_url: '', requester_id: null, requester_name: '스틱 음악학원', requester_type: '협력사', priority: 'high', status: 'done', note: '', created_at: isoAgo(86400000 * 5) },
+      { id: 'demo-rq5', title: '(예시) 샘플 채보곡', artist: '예시', youtube_url: '', requester_id: null, requester_name: '체험 예시', requester_type: '개인', priority: 'normal', status: 'waiting', note: '예시 데이터', created_at: isoAgo(3600000 * 6) }
+    ];
+    var pay = {};
+    pay[month + '|partner|demo-club'] = { status: 'paid', confirmed_by: '메인 관리자', confirmed_at: isoAgo(86400000) };
+    pay[month + '|partner|demo-acad'] = { status: 'unpaid' };
+    pay[month + '|partner|demo-inst'] = { status: 'pending_confirm', requested_by: '이스틱 강사', requested_at: isoAgo(3600000 * 2) };
+    pay[month + '|member|demo-m-p1'] = { status: 'paid', confirmed_by: '메인 관리자', confirmed_at: isoAgo(86400000) };
+    pay[month + '|member|demo-m-p2'] = { status: 'paid', confirmed_by: '메인 관리자', confirmed_at: isoAgo(86400000) };
+    pay[month + '|member|demo-m-p3'] = { status: 'unpaid' };
+    pay[month + '|member|demo-m-p4'] = { status: 'unpaid' };
+    var audit = [
+      { id: 'demo-a1', actor_id: null, actor_name: '메인 관리자', actor_role: 'owner', action: 'update', target_table: 'pricing_config', target_id: '1', before_json: {}, after_json: { instructor_base: 100000, instructor_rent_cap: 100000 }, created_at: isoAgo(3600000 * 20) },
+      { id: 'demo-a2', actor_id: null, actor_name: '메인 관리자', actor_role: 'owner', action: 'insert', target_table: 'partner_members', target_id: 'demo-pm-i06', before_json: null, after_json: { name: '제자 06', fee: 300000, partner_id: 'demo-inst' }, created_at: isoAgo(3600000 * 19) },
+      { id: 'demo-a3', actor_id: null, actor_name: '이스틱 강사', actor_role: 'instructor_admin', action: 'update', target_table: 'payments', target_id: 'demo-inst', before_json: { target_type: 'partner', target_id: 'demo-inst', status: 'unpaid' }, after_json: { target_type: 'partner', target_id: 'demo-inst', status: 'pending_confirm', billed_amount: 500000 }, created_at: isoAgo(3600000 * 2) }
+    ];
+    return { v: 1, cfg: clone(DEFAULT_CFG), partners: partners, partner_members: pms, members: members, requests: requests, audit: audit, pay: pay };
+  }
+  function loadDemoStore() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(LS.DEMO) || 'null'); } catch (e) { d = null; }
+    if (!d || !Array.isArray(d.partners)) {
+      d = seedDemo();
+      try { localStorage.setItem(LS.DEMO, JSON.stringify(d)); } catch (e) {}
+    }
+    if (!d.pay || typeof d.pay !== 'object') d.pay = {};
+    if (!Array.isArray(d.audit)) d.audit = [];
+    if (!Array.isArray(d.requests)) d.requests = [];
+    if (!Array.isArray(d.members)) d.members = [];
+    if (!Array.isArray(d.partner_members)) d.partner_members = [];
+    return d;
+  }
+  function saveDemoStore() {
+    try { localStorage.setItem(LS.DEMO, JSON.stringify(DEMO)); } catch (e) {}
+  }
+  function demoLog(action, table, targetId, before, after) {
+    DEMO.audit = DEMO.audit || [];
+    DEMO.audit.unshift({
+      id: uid(), actor_id: null, actor_name: (S.profile && S.profile.name) || '', actor_role: (S.profile && S.profile.role) || '',
+      action: action, target_table: table, target_id: String(targetId == null ? '' : targetId),
+      before_json: before == null ? null : clone(before), after_json: after == null ? null : clone(after), created_at: nowIso()
+    });
+    if (DEMO.audit.length > 100) DEMO.audit.length = 100;
+  }
+  function actorName() { return (S.profile && S.profile.name) || ''; }
+  function loadDemoIntoState() {
+    DEMO = loadDemoStore();
+    var role = null;
+    try { role = localStorage.getItem(LS.ROLE); } catch (e) {}
+    if (!ROLE_META[role]) role = 'owner';
+    S.profile = demoProfile(role);
+    S.cfg = normalizeCfg(DEMO.cfg);
+    S.partners = DEMO.partners.slice().sort(function (a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
+    S.pms = DEMO.partner_members.slice();
+    S.members = DEMO.members.slice();
+    S.requests = DEMO.requests.slice();
+    S.audit = (DEMO.audit || []).slice();
+    S.bills = buildDemoBills();
+    S.ready = true;
+  }
+  function buildDemoBills() {
+    var cfg = S.cfg, out = [], pay = (DEMO && DEMO.pay) || {};
+    S.partners.forEach(function (p) {
+      var list = S.pms.filter(function (m) { return m.partner_id === p.id && m.status === 'active'; });
+      var amount, detail;
+      if (p.type === 'instructor') {
+        var sumFee = 0, rent = 0, paySum = 0, groups = {};
+        list.forEach(function (m) {
+          var sp = instSplit(m.fee, cfg);
+          sumFee += sp.fee; rent += sp.rent; paySum += sp.pay;
+          groups[sp.fee] = (groups[sp.fee] || 0) + 1;
+        });
+        amount = rent;
+        detail = {
+          count: list.length, sum_fee: sumFee, rent: rent, instructor_pay: paySum,
+          inst_base: cfg.instructor_base, inst_rent_cap: cfg.instructor_rent_cap,
+          fee_groups: Object.keys(groups).map(Number).sort(function (a, b) { return a - b; }).map(function (f) { return { fee: f, n: groups[f] }; })
+        };
+      } else {
+        var rule = p.type === 'academy'
+          ? { base: cfg.academy_base, incl: cfg.academy_limit, extra: cfg.academy_extra }
+          : { base: cfg.club_base, incl: cfg.club_limit, extra: cfg.club_extra };
+        var over = Math.max(0, list.length - rule.incl);
+        amount = rule.base + over * rule.extra;
+        detail = { count: list.length, over: over, base: rule.base, incl: rule.incl, extra: rule.extra };
+      }
+      var st = pay[S.month + '|partner|' + p.id] || {};
+      out.push({
+        key: 'partner:' + p.id, target_type: 'partner', target_id: p.id, name: p.name, type: p.type, manager_name: p.manager_name,
+        amount: amount, detail: detail, status: st.status || 'unpaid',
+        requested_by: st.requested_by || '', requested_at: st.requested_at || null,
+        confirmed_by: st.confirmed_by || '', confirmed_at: st.confirmed_at || null
+      });
+    });
+    S.members.filter(function (m) { return m.kind === 'personal' && memberBillable(m, S.month); }).forEach(function (m) {
+      var st = pay[S.month + '|member|' + m.id] || {};
+      out.push({
+        key: 'member:' + m.id, target_type: 'member', target_id: m.id, name: m.name, type: 'personal',
+        amount: cfg.personal_monthly, detail: { kind: 'personal' }, status: st.status || 'unpaid',
+        requested_by: st.requested_by || '', requested_at: st.requested_at || null,
+        confirmed_by: st.confirmed_by || '', confirmed_at: st.confirmed_at || null
+      });
+    });
+    return out;
+  }
+  function billsFromPayments(rows) {
+    var partnerOrder = S.partners.map(function (p) { return p.id; });
+    var out = [];
+    (rows || []).forEach(function (r) {
+      if (r.target_type === 'partner') {
+        var p = findById(S.partners, r.target_id);
+        out.push({
+          key: 'partner:' + r.target_id, target_type: 'partner', target_id: r.target_id,
+          name: p ? p.name : '(삭제된 협력사)', type: p ? p.type : 'club', manager_name: p ? p.manager_name : '',
+          amount: num0(r.billed_amount), detail: r.detail || {}, status: r.status || 'unpaid',
+          requested_by: r.requested_by || '', requested_at: r.requested_at || null,
+          confirmed_by: r.confirmed_by || '', confirmed_at: r.confirmed_at || null
+        });
+      } else {
+        var m = findById(S.members, r.target_id);
+        if (m && m.kind !== 'personal') return;
+        out.push({
+          key: 'member:' + r.target_id, target_type: 'member', target_id: r.target_id,
+          name: m ? m.name : '(삭제된 회원)', type: 'personal',
+          amount: num0(r.billed_amount), detail: r.detail || { kind: 'personal' }, status: r.status || 'unpaid',
+          requested_by: r.requested_by || '', requested_at: r.requested_at || null,
+          confirmed_by: r.confirmed_by || '', confirmed_at: r.confirmed_at || null
+        });
+      }
+    });
+    out.sort(function (a, b) {
+      var ai = a.target_type === 'partner' ? partnerOrder.indexOf(a.target_id) : 100000;
+      var bi = b.target_type === 'partner' ? partnerOrder.indexOf(b.target_id) : 100000;
+      if (ai < 0) ai = 99999; if (bi < 0) bi = 99999;
+      return ai - bi;
+    });
+    return out;
+  }
+
+  /* ═════════════════════════ Supabase 연결 ═════════════════════════ */
+  function readSupaCfg() {
+    try {
+      var raw = localStorage.getItem(LS.SUPA);
+      if (raw) { var o = JSON.parse(raw); if (o && o.url && o.anonKey) return { url: o.url, anonKey: o.anonKey }; }
+    } catch (e) {}
+    var g = window.JDRUM_ADMIN_SUPABASE;
+    if (g && g.url && g.anonKey) return { url: g.url, anonKey: g.anonKey };
+    return null;
+  }
+  function ensureSupabaseLib() {
+    if (window.supabase && typeof window.supabase.createClient === 'function') return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var idx = 0;
+      function tryLoad() {
+        if (idx >= SUPABASE_CDN.length) { reject(new Error('Supabase 라이브러리를 불러오지 못했습니다. 네트워크 연결을 확인해 주세요.')); return; }
+        var s = document.createElement('script');
+        s.src = SUPABASE_CDN[idx++];
+        s.async = true;
+        s.onload = function () { if (window.supabase) resolve(); else tryLoad(); };
+        s.onerror = function () { s.remove(); tryLoad(); };
+        document.head.appendChild(s);
+      }
+      tryLoad();
+    });
+  }
+  function isServiceRoleKey(k) {
+    if (typeof k !== 'string') return false;
+    if (k.indexOf('service_role') >= 0) return true;
+    var parts = k.split('.');
+    if (parts.length === 3) {
+      try {
+        var b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        var payload = JSON.parse(atob(b64));
+        if (payload && payload.role === 'service_role') return true;
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  async function boot() {
+    S.month = monthOf(new Date());
+    S.fatal = '';
+    var cfg = readSupaCfg();
+    if (cfg) {
+      S.mode = 'supa'; S.supaCfg = cfg;
+      try {
+        await ensureSupabaseLib();
+        DB.sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+        var sess = await DB.sb.auth.getSession();
+        if (sess && sess.data && sess.data.session) {
+          await enterSupaSession(sess.data.session);
+        } else {
+          S.ready = true; render();
+        }
+        DB.sb.auth.onAuthStateChange(function (evt) {
+          if (evt === 'SIGNED_OUT') { S.profile = null; S.ready = true; render(); }
+        });
+      } catch (e) {
+        S.fatal = (e && e.message) ? e.message : String(e);
+        S.ready = true; render();
+      }
+      return;
+    }
+    S.mode = 'demo';
+    S.profile = null;
+    loadDemoIntoState();
+    if (!S.tab) S.tab = TABS_BY_ROLE[S.profile.role][0];
+    render();
+  }
+
+  async function enterSupaSession(session) {
+    S.authEmail = (session && session.user && session.user.email) || '';
+    S.userId = session && session.user ? session.user.id : null;
+    S.loginError = '';
+    var r = await DB.sb.from('profiles').select('*').eq('id', S.userId).maybeSingle();
+    if (r.error) {
+      S.loginError = '권한 정보를 불러오지 못했습니다: ' + r.error.message;
+      S.profile = null; S.ready = true; render(); return;
+    }
+    var prof = r.data;
+    if (!prof || !prof.active || !ROLE_META[prof.role]) {
+      S.profile = { id: S.userId, name: S.authEmail, role: 'member', partner_id: null, active: false };
+      S.ready = true; render(); return;
+    }
+    S.profile = { id: prof.id, name: prof.name || S.authEmail, role: prof.role, partner_id: prof.partner_id || null, active: true };
+    S.tab = TABS_BY_ROLE[prof.role][0];
+    S.detailPartnerId = null;
+    await reload();
+  }
+
+  async function reload() {
+    if (S.mode === 'demo') { loadDemoIntoState(); render(); return; }
+    var sb = DB.sb, role = S.profile.role, month = S.month;
+    if (!sb) return;
+    try {
+      if (role === 'owner') {
+        var sync = await sb.rpc('jd_sync_payments', { p_month: month });
+        if (sync && sync.error) console.warn('[JDrum-admin] jd_sync_payments:', sync.error.message);
+      }
+      var staff = role === 'owner' || role === 'sub_admin';
+      var q = [];
+      q.push(sb.from('partners').select('*').order('created_at', { ascending: true }));
+      q.push(sb.from('partner_members').select('*').order('created_at', { ascending: true }));
+      if (staff) q.push(sb.from('members').select('*').order('created_at', { ascending: true }));
+      q.push(sb.from('score_requests').select('*').order('created_at', { ascending: false }));
+      q.push(sb.from('payments').select('*').eq('month', month));
+      if (role === 'owner') {
+        q.push(sb.from('pricing_config').select('*').eq('id', 1).maybeSingle());
+        q.push(sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(40));
+      }
+      var res = await Promise.all(q);
+      var i = 0;
+      var rPartners = res[i++], rPms = res[i++], rMembers = staff ? res[i++] : null, rReqs = res[i++], rPays = res[i++];
+      var rCfg = role === 'owner' ? res[i++] : null, rAudit = role === 'owner' ? res[i++] : null;
+      var errs = [rPartners, rPms, rMembers, rReqs, rPays, rCfg, rAudit].filter(function (x) { return x && x.error; });
+      if (errs.length) {
+        console.warn('[JDrum-admin] load errors:', errs.map(function (x) { return x.error.message; }).join(' / '));
+        toast('일부 데이터를 불러오지 못했습니다: ' + errs[0].error.message);
+      }
+      S.partners = rPartners.data || [];
+      S.pms = rPms.data || [];
+      S.members = rMembers ? (rMembers.data || []) : [];
+      S.requests = rReqs.data || [];
+      S.cfg = rCfg ? (rCfg.data || null) : null;
+      S.audit = rAudit ? (rAudit.data || []) : [];
+      S.bills = billsFromPayments(rPays.data || []);
+      S.ready = true;
+      render();
+    } catch (e) {
+      console.error(e);
+      toast('불러오기 실패: ' + (e && e.message ? e.message : e));
+      S.ready = true; render();
+    }
+  }
+
+  /* ═════════════════════════ 데이터 조작 (데모 = localStorage / Supabase = RLS) ═════════════════════════ */
+  function failMsg(error) { return (error && error.message) ? error.message : String(error); }
+
+  async function opSavePartner(data, id) {
+    if (S.mode === 'demo') {
+      if (id) {
+        var i = DEMO.partners.findIndex(function (p) { return p.id === id; });
+        if (i < 0) return { error: '협력사를 찾을 수 없습니다.' };
+        var before = clone(DEMO.partners[i]);
+        DEMO.partners[i] = Object.assign({}, before, data, { updated_at: nowIso() });
+        demoLog('update', 'partners', id, before, DEMO.partners[i]);
+      } else {
+        var p = Object.assign({ id: uid(), active: true, created_at: nowIso() }, data);
+        DEMO.partners.push(p);
+        demoLog('insert', 'partners', p.id, null, p);
+      }
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = id
+      ? await DB.sb.from('partners').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
+      : await DB.sb.from('partners').insert(data);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opDeletePartner(id) {
+    if (S.mode === 'demo') {
+      var p = findById(DEMO.partners, id); if (!p) return { ok: true };
+      DEMO.partners = DEMO.partners.filter(function (x) { return x.id !== id; });
+      DEMO.partner_members = DEMO.partner_members.filter(function (m) { return m.partner_id !== id; });
+      Object.keys(DEMO.pay || {}).forEach(function (k) { if (k.indexOf('|partner|' + id) >= 0) delete DEMO.pay[k]; });
+      demoLog('delete', 'partners', id, p, null);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    await DB.sb.from('payments').delete().eq('target_type', 'partner').eq('target_id', id);
+    var r = await DB.sb.from('partners').delete().eq('id', id);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opSavePmember(data, id) {
+    if (S.mode === 'demo') {
+      if (id) {
+        var i = DEMO.partner_members.findIndex(function (m) { return m.id === id; });
+        if (i < 0) return { error: '회원을 찾을 수 없습니다.' };
+        var before = clone(DEMO.partner_members[i]);
+        DEMO.partner_members[i] = Object.assign({}, before, data, { updated_at: nowIso() });
+        demoLog('update', 'partner_members', id, before, DEMO.partner_members[i]);
+      } else {
+        var m = Object.assign({ id: uid(), status: 'active', created_at: nowIso() }, data);
+        DEMO.partner_members.push(m);
+        demoLog('insert', 'partner_members', m.id, null, m);
+      }
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = id
+      ? await DB.sb.from('partner_members').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
+      : await DB.sb.from('partner_members').insert(data);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opDeletePmember(id) {
+    if (S.mode === 'demo') {
+      var m = findById(DEMO.partner_members, id); if (!m) return { ok: true };
+      DEMO.partner_members = DEMO.partner_members.filter(function (x) { return x.id !== id; });
+      demoLog('delete', 'partner_members', id, m, null);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = await DB.sb.from('partner_members').delete().eq('id', id);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opSaveMember(data, id) {
+    if (S.mode === 'demo') {
+      if (id) {
+        var i = DEMO.members.findIndex(function (m) { return m.id === id; });
+        if (i < 0) return { error: '회원을 찾을 수 없습니다.' };
+        var before = clone(DEMO.members[i]);
+        DEMO.members[i] = Object.assign({}, before, data, { updated_at: nowIso() });
+        demoLog('update', 'members', id, before, DEMO.members[i]);
+      } else {
+        var m = Object.assign({ id: uid(), status: 'active', created_at: nowIso() }, data);
+        DEMO.members.push(m);
+        demoLog('insert', 'members', m.id, null, m);
+      }
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = id
+      ? await DB.sb.from('members').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
+      : await DB.sb.from('members').insert(data);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opDeleteMember(id) {
+    if (S.mode === 'demo') {
+      var m = findById(DEMO.members, id); if (!m) return { ok: true };
+      DEMO.members = DEMO.members.filter(function (x) { return x.id !== id; });
+      Object.keys(DEMO.pay || {}).forEach(function (k) { if (k.indexOf('|member|' + id) >= 0) delete DEMO.pay[k]; });
+      demoLog('delete', 'members', id, m, null);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    await DB.sb.from('payments').delete().eq('target_type', 'member').eq('target_id', id);
+    var r = await DB.sb.from('members').delete().eq('id', id);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opSaveCfg(data) {
+    var next = normalizeCfg(data);
+    if (S.mode === 'demo') {
+      var before = clone(DEMO.cfg || {});
+      DEMO.cfg = Object.assign({}, next, { updated_at: nowIso() });
+      demoLog('update', 'pricing_config', '1', before, DEMO.cfg);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = await DB.sb.from('pricing_config').update(Object.assign({}, next, { updated_at: nowIso() })).eq('id', 1);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opPayment(bill, op) {
+    var key = S.month + '|' + bill.target_type + '|' + bill.target_id;
+    if (S.mode === 'demo') {
+      var prev = DEMO.pay[key] || { status: 'unpaid' };
+      var before = { target_type: bill.target_type, target_id: bill.target_id, status: prev.status, billed_amount: bill.amount };
+      var next;
+      if (op === 'request') next = { status: 'pending_confirm', requested_by: actorName(), requested_at: nowIso() };
+      else if (op === 'confirm') next = Object.assign({}, prev, { status: 'paid', confirmed_by: actorName(), confirmed_at: nowIso() });
+      else next = { status: 'unpaid' };
+      DEMO.pay[key] = next;
+      demoLog('update', 'payments', key, before, { target_type: bill.target_type, target_id: bill.target_id, status: next.status, billed_amount: bill.amount });
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var patch;
+    if (op === 'request') patch = { status: 'pending_confirm', requested_by: actorName(), requested_at: nowIso() };
+    else if (op === 'confirm') patch = { status: 'paid', confirmed_by: actorName(), confirmed_at: nowIso() };
+    else patch = { status: 'unpaid', confirmed_by: '', confirmed_at: null, requested_by: '', requested_at: null };
+    var r = await DB.sb.from('payments').update(patch).eq('month', S.month).eq('target_type', bill.target_type).eq('target_id', bill.target_id);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opSaveRequest(data) {
+    if (S.mode === 'demo') {
+      var r0 = Object.assign({ id: uid(), requester_id: null, created_at: nowIso() }, data);
+      DEMO.requests.unshift(r0);
+      demoLog('insert', 'score_requests', r0.id, null, r0);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = await DB.sb.from('score_requests').insert(data);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opUpdateRequest(id, patch) {
+    if (S.mode === 'demo') {
+      var i = DEMO.requests.findIndex(function (x) { return x.id === id; });
+      if (i < 0) return { error: '요청을 찾을 수 없습니다.' };
+      var before = clone(DEMO.requests[i]);
+      DEMO.requests[i] = Object.assign({}, before, patch, { updated_at: nowIso() });
+      demoLog('update', 'score_requests', id, before, DEMO.requests[i]);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = await DB.sb.from('score_requests').update(Object.assign({}, patch, { updated_at: nowIso() })).eq('id', id);
+    if (r.error) return { error: failMsg(r.error) };
+    await reload(); return { ok: true };
+  }
+
+  /* ═════════════════════════ 스코프·파생 값 ═════════════════════════ */
+  function isPartnerRole() { return S.profile && (S.profile.role === 'partner_admin' || S.profile.role === 'instructor_admin'); }
+  function scopedPartners() {
+    if (isPartnerRole()) {
+      var own = S.partners.filter(function (p) { return p.id === S.profile.partner_id; });
+      return own.length ? own : S.partners.slice(0, 1);
+    }
+    return S.partners;
+  }
+  function billOf(targetType, id) {
+    for (var i = 0; i < S.bills.length; i++) if (S.bills[i].target_type === targetType && S.bills[i].target_id === id) return S.bills[i];
+    return null;
+  }
+  function findBill(key) {
+    for (var i = 0; i < S.bills.length; i++) if (S.bills[i].key === key) return S.bills[i];
+    return null;
+  }
+  function instConsts() {
+    var role = S.profile ? S.profile.role : '';
+    if (S.mode === 'demo' || role === 'owner') {
+      return S.cfg ? { base: S.cfg.instructor_base, cap: S.cfg.instructor_rent_cap } : null;
+    }
+    if (role === 'sub_admin') return null;
+    for (var i = 0; i < S.bills.length; i++) {
+      var b = S.bills[i];
+      if (b.target_type === 'partner' && b.detail && typeof b.detail.inst_base === 'number') return { base: b.detail.inst_base, cap: b.detail.inst_rent_cap };
+    }
+    return null;
+  }
+  function splitSuffix(fee) {
+    var c = instConsts(); if (!c) return '';
+    var sp = instSplit(fee, { instructor_base: c.base, instructor_rent_cap: c.cap });
+    return ' · 임대 ' + won(sp.rent) + ' / 강사 ' + won(sp.pay);
+  }
+  function currentFeePreview() {
+    var inp = document.getElementById('f-fee');
+    var fee = Number(String(inp ? inp.value : '').replace(/[^0-9]/g, '')) || 0;
+    var c = instConsts(); if (!c) return '';
+    var sp = instSplit(fee, { instructor_base: c.base, instructor_rent_cap: c.cap });
+    return '<b>1명 기준</b> · 연습실 임대료 <b>' + won(sp.rent) + '</b> · 강사료 <b>' + won(sp.pay) + '</b>' +
+      '<span class="cap">강사료 고정액 ' + won(c.base) + ' · 임대료 상한 ' + won(c.cap) + ' · JDrum 악보 이용료는 임대료에 무료 포함</span>';
+  }
+  function updateFeePreview() { var el = document.getElementById('feePreview'); if (el) el.innerHTML = currentFeePreview(); }
+
+  function summarize() {
+    var out = {
+      total: 0, paid: 0, pending: 0, unpaid: 0, paidCount: 0, pendingCount: 0, unpaidCount: 0,
+      club: { places: 0, mem: 0, amount: 0 }, academy: { places: 0, mem: 0, amount: 0 },
+      instructor: { places: 0, mem: 0, amount: 0, pay: 0, sum_fee: 0 },
+      personal: { count: 0, amount: 0 }, lesson: { count: 0 }, unpaidList: []
+    };
+    S.bills.forEach(function (b) {
+      if (b.target_type === 'partner') {
+        var p = findById(S.partners, b.target_id);
+        var type = p ? p.type : b.type;
+        var bucket = type === 'academy' ? out.academy : (type === 'instructor' ? out.instructor : out.club);
+        bucket.places++;
+        bucket.mem += num0(b.detail && b.detail.count);
+        bucket.amount += b.amount;
+        if (type === 'instructor') {
+          bucket.pay += num0(b.detail && b.detail.instructor_pay);
+          bucket.sum_fee += num0(b.detail && b.detail.sum_fee);
+        }
+      } else {
+        out.personal.count++; out.personal.amount += b.amount;
+      }
+      out.total += b.amount;
+      if (b.status === 'paid') { out.paid += b.amount; out.paidCount++; }
+      else {
+        if (b.status === 'pending_confirm') { out.pending += b.amount; out.pendingCount++; }
+        else { out.unpaid += b.amount; out.unpaidCount++; }
+        out.unpaidList.push(b);
+      }
+    });
+    out.lesson.count = S.members.filter(function (m) { return m.kind === 'lesson' && m.status === 'active'; }).length;
+    out.unpaidList.sort(function (a, b) { return b.amount - a.amount; });
+    return out;
+  }
+
+  /* ═════════════════════════ 렌더: 공통 ═════════════════════════ */
+  function render() {
+    var app = document.getElementById('app');
+    if (!app) return;
+    if (!S.ready) { app.innerHTML = '<div class="splash">불러오는 중…</div>'; return; }
+    if (S.mode === 'supa' && S.fatal) { app.innerHTML = renderFatal(); return; }
+    if (S.mode === 'supa' && !S.profile) { app.innerHTML = renderLogin(); return; }
+    if (S.mode === 'supa' && (!S.profile || !ROLE_META[S.profile.role])) { app.innerHTML = renderNoAccess(); return; }
+    app.innerHTML = renderShell();
+    renderSheet();
+  }
+  function roleMeta() { return ROLE_META[S.profile.role]; }
+  function tabsFor(role) {
+    return TABS_BY_ROLE[role].map(function (t) {
+      if (t === 'bill') return { id: 'bill', label: role === 'instructor_admin' ? '이번 달 정산' : '이번 달 청구', icon: 'bill' };
+      if (t === 'our') return { id: 'our', label: role === 'instructor_admin' ? '우리 제자' : '우리 회원', icon: 'our' };
+      return { id: t, label: TAB_META[t].label, icon: TAB_META[t].icon };
+    });
+  }
+  function renderShell() {
+    var role = S.profile.role;
+    var tabs = tabsFor(role);
+    var ids = tabs.map(function (t) { return t.id; });
+    if (ids.indexOf(S.tab) < 0) S.tab = ids[0];
+    var body;
+    if (S.detailPartnerId) {
+      body = renderPartnerDetail(S.detailPartnerId, true);
+    } else if (S.tab === 'summary') { body = renderSummary(); }
+    else if (S.tab === 'partners') { body = renderPartners(); }
+    else if (S.tab === 'members') { body = renderMembersTab(); }
+    else if (S.tab === 'requests') { body = renderRequests(); }
+    else if (S.tab === 'settings') { body = renderSettings(); }
+    else if (S.tab === 'our') {
+      var own = findById(S.partners, S.profile.partner_id) || S.partners[0];
+      body = own
+        ? renderPartnerDetail(own.id, false)
+        : '<h1 class="pt">' + (role === 'instructor_admin' ? '우리 제자' : '우리 회원') + '</h1><div class="empty">연결된 협력사 정보가 없습니다. 메인 관리자에게 문의하세요.</div>';
+    }
+    else if (S.tab === 'bill') { body = renderBill(); }
+    else { body = ''; }
+    return renderHeader() + '<main class="wrap" id="main">' + body + '<p class="foot">JDrum 연습실 · 관리자·협력사 전용</p></main>' + renderNav(tabs);
+  }
+  function renderHeader() {
+    var r = roleMeta();
+    var demo = S.mode === 'demo';
+    var right;
+    if (demo) {
+      right = '<button class="role-btn ' + r.cls + '" data-act="open-role" aria-label="역할 전환"><span class="dot"></span>' + r.label +
+        '<svg class="chev-d" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>';
+    } else {
+      right = '<span class="role-badge ' + r.cls + '"><span class="dot"></span>' + r.label + '</span><button class="linkbtn" data-act="logout">로그아웃</button>';
+    }
+    var sub = demo
+      ? '체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다'
+      : esc(S.authEmail) + ' · ' + r.full;
+    return '<header class="hd"><div class="hd-in"><div class="brand"><span class="logo">JD</span><span class="bt">JDrum 관리자</span>' +
+      (demo ? '<span class="demo-pill">(데모)</span>' : '') +
+      '</div><div class="hd-r">' + right + '</div></div><div class="hd-sub">' + sub + '</div></header>';
+  }
+  function renderNav(tabs) {
+    return '<nav class="nav" aria-label="탭 이동"><div class="nav-in">' + tabs.map(function (t) {
+      var sel = (S.tab === t.id) ? 'true' : 'false';
+      return '<button class="tab" data-act="tab" data-tab="' + t.id + '" aria-selected="' + sel + '"><span class="ticon">' + ICONS[t.icon] + '</span><span>' + t.label + '</span></button>';
+    }).join('') + '</div></nav>';
+  }
+  function payChip(status) { return '<span class="pay ' + (PAY_CLS[status] || 'pay-unpaid') + '">' + (PAY_LABEL[status] || '미입금') + '</span>'; }
+  function brow(k, v, cls) { return '<div class="brow' + (cls ? ' ' + cls : '') + '"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>'; }
+
+  /* ═════════════════════════ 렌더: 로그인·안내 ═════════════════════════ */
+  function renderLogin() {
+    return '<div class="center-wrap"><div class="center-card">' +
+      '<span class="logo big">JD</span>' +
+      '<h1>JDrum 관리자</h1>' +
+      '<p class="ps">이메일과 비밀번호로 로그인하세요.</p>' +
+      '<form data-form="login" novalidate>' +
+      '<label class="fld"><span>이메일</span><input id="f-email" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com"></label>' +
+      '<label class="fld"><span>비밀번호</span><input id="f-pass" type="password" autocomplete="current-password"></label>' +
+      '<p class="err" id="loginErr">' + esc(S.loginError || '') + '</p>' +
+      '<button class="btn wide" type="submit">로그인</button>' +
+      '</form>' +
+      '<p class="fld-note" style="margin-top:12px;text-align:center">연결된 Supabase: ' + esc((S.supaCfg && S.supaCfg.url) || '') + '</p>' +
+      '<button class="linkbtn" data-act="disconnect-supa">연결 해제하고 체험(데모) 모드로 보기</button>' +
+      '</div></div>';
+  }
+  function renderNoAccess() {
+    return '<div class="center-wrap"><div class="center-card">' +
+      '<span class="logo big">JD</span><h1>관리자 권한이 없습니다</h1>' +
+      '<p class="ps">' + esc(S.authEmail) + ' 계정에 관리자 권한(profiles)이 없거나 비활성 상태입니다. 메인 관리자에게 권한 부여를 요청하세요.</p>' +
+      '<button class="btn wide" data-act="logout">로그아웃</button>' +
+      '</div></div>';
+  }
+  function renderFatal() {
+    return '<div class="center-wrap"><div class="center-card">' +
+      '<span class="logo big">JD</span><h1>Supabase에 연결하지 못했습니다</h1>' +
+      '<p class="ps">' + esc(S.fatal) + '</p>' +
+      '<div class="btnrow"><button class="btn primary" data-act="retry-boot">다시 시도</button><button class="btn ghost" data-act="disconnect-supa">체험(데모) 모드로</button></div>' +
+      '</div></div>';
+  }
+
+  /* ═════════════════════════ 렌더: 요약 (owner) ═════════════════════════ */
+  function renderSummary() {
+    var sm = summarize();
+    var ml = fmtMonth(S.month);
+    var pct = sm.total ? Math.round(sm.paid / sm.total * 100) : 0;
+    var h = '<h1 class="pt">요약</h1><p class="ps">' + ml + ' 예상 매출과 입금 현황</p>';
+    h += '<section class="card hero" id="summaryHero">' +
+      '<div class="hero-lbl">' + ml + ' 예상 매출</div>' +
+      '<div class="hero-num" id="summaryTotal">' + num(sm.total) + '<span>원</span></div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="hero-row"><div><span class="q">입금 완료</span><b id="summaryPaid">' + won(sm.paid) + '</b></div>' +
+      '<div class="r"><span class="q">미입금 (' + (sm.pendingCount + sm.unpaidCount) + '건)</span><b id="summaryUnpaid">' + won(sm.total - sm.paid) + '</b></div></div>' +
+      '</section>';
+    h += '<section class="card" id="summaryBreakdown"><h2 class="ct">항목별 예상 매출</h2>';
+    h += bline('d-club', '동호회', sm.club.places + '곳 · ' + sm.club.mem + '명', sm.club.amount);
+    h += bline('d-academy', '학원', sm.academy.places + '곳 · ' + sm.academy.mem + '명', sm.academy.amount);
+    h += bline('d-instructor', '제휴 강사 연습실 임대료', '제자 ' + sm.instructor.mem + '명 · 강사료 정산 ' + won(sm.instructor.pay), sm.instructor.amount);
+    h += bline('d-personal', '개인 악보회원', sm.personal.count + '명', sm.personal.amount);
+    h += '<div class="bl zero"><span class="bdot d-lesson"></span><span class="bl-n">레슨회원 <i>' + sm.lesson.count + '명</i></span><b>무료</b></div>';
+    h += '<div class="totline"><span>합계</span><b>' + won(sm.total) + '</b></div></section>';
+    h += '<section class="card" id="summaryStatus"><h2 class="ct">입금 현황</h2>' +
+      '<div class="stats">' +
+      '<div class="stat ok"><span class="q">입금 완료</span><b>' + sm.paidCount + '건</b><span class="s-amt">' + won(sm.paid) + '</span></div>' +
+      '<div class="stat warn"><span class="q">확인 요청</span><b>' + sm.pendingCount + '건</b><span class="s-amt">' + won(sm.pending) + '</span></div>' +
+      '<div class="stat red"><span class="q">미입금 대기</span><b>' + sm.unpaidCount + '건</b><span class="s-amt">' + won(sm.unpaid) + '</span></div>' +
+      '</div></section>';
+    h += '<section class="sec"><div class="sec-h"><h2>미입금 목록</h2><span class="cnt">' + sm.unpaidList.length + '건</span></div>';
+    if (!sm.unpaidList.length) h += '<div class="empty">미입금 내역이 없습니다.</div>';
+    sm.unpaidList.forEach(function (b) {
+      var sub = b.target_type === 'partner'
+        ? (b.type === 'instructor' ? '연습실 임대료 · 제자 ' + num0(b.detail && b.detail.count) + '명' : TYPE_LABEL[b.type] + ' · 청구 ' + num0(b.detail && b.detail.count) + '명')
+        : '개인 악보회원';
+      h += '<div class="ubill" data-bill="' + b.key + '"><div class="u-main"><div class="u-name"><span class="tag t-' + b.type + '">' + TYPE_LABEL[b.type] + '</span>' + esc(b.name) + '</div>' +
+        '<div class="u-sub">' + sub + (b.status === 'pending_confirm' ? ' · 입금 확인 요청됨' : '') + '</div></div>' +
+        '<div class="u-right"><b>' + won(b.amount) + '</b>' +
+        '<button class="btn sm" data-act="pay" data-key="' + b.key + '" data-op="confirm">입금 확정</button></div></div>';
+    });
+    h += '</section>';
+    return h;
+  }
+  function bline(dot, name, sub, amount) {
+    return '<div class="bl"><span class="bdot ' + dot + '"></span><span class="bl-n">' + name + ' <i>' + sub + '</i></span><b>' + won(amount) + '</b></div>';
+  }
+
+  /* ═════════════════════════ 렌더: 협력사 목록 ═════════════════════════ */
+  function renderPartners() {
+    var role = S.profile.role, isOwner = role === 'owner', isSub = role === 'sub_admin';
+    var filters = [['all', '전체'], ['club', '동호회'], ['academy', '학원'], ['instructor', '제휴 강사']];
+    if (isOwner) filters.push(['unpaid', '미입금']);
+    var partners = scopedPartners();
+    var filtered = partners.filter(function (p) {
+      if (S.filter === 'all') return true;
+      if (S.filter === 'unpaid') { var b = billOf('partner', p.id); return !!(b && b.status !== 'paid'); }
+      return p.type === S.filter;
+    });
+    var h = '<h1 class="pt">협력사</h1><p class="ps">동호회 · 학원 · 제휴 강사</p>';
+    if (isOwner) h += '<button class="btn plus" data-act="add-partner">+ 협력사 추가</button>';
+    h += '<div class="chips">' + filters.map(function (f) {
+      return '<button class="chip" data-act="filter" data-f="' + f[0] + '" aria-pressed="' + (S.filter === f[0] ? 'true' : 'false') + '">' + f[1] + '</button>';
+    }).join('') + '</div>';
+    if (!filtered.length) h += '<div class="empty">' + (partners.length ? '해당하는 협력사가 없습니다.' : '등록된 협력사가 없습니다.') + '</div>';
+    filtered.forEach(function (p) {
+      var bill = billOf('partner', p.id);
+      var cnt = S.pms.filter(function (m) { return m.partner_id === p.id && m.status === 'active'; }).length;
+      var isInst = p.type === 'instructor';
+      h += '<div class="pcard" role="button" tabindex="0" data-act="open-partner" data-id="' + p.id + '">' +
+        '<div class="pc-top"><span class="tag t-' + p.type + '">' + TYPE_LABEL[p.type] + '</span><span class="pc-name">' + esc(p.name) + '</span></div>' +
+        '<div class="pc-sub">' + headPrefix(p.type) + ' ' + esc(p.manager_name || '-') + ' · ' + (isInst ? '제자 ' : '청구 인원 ') + cnt + '명</div>' +
+        '<div class="pc-bot">' +
+        (isSub
+          ? '<span class="pc-amt">회원 관리</span>'
+          : '<span class="pc-amt">' + (isInst ? '연습실 임대료 ' : '') + '<b>' + won(bill ? bill.amount : 0) + '</b></span>' + (bill ? payChip(bill.status) : '')) +
+        '<span class="chev">›</span></div>' +
+        ((isInst && !isSub && bill) ? '<div class="pc-note">강사료 정산 ' + won(num0(bill.detail && bill.detail.instructor_pay)) + ' · JDrum 악보 이용료 임대료에 무료 포함</div>' : '') +
+        '</div>';
+    });
+    return h;
+  }
+
+  /* ═════════════════════════ 렌더: 협력사 상세 ═════════════════════════ */
+  function billCardHtml(bill, p, role) {
+    var isInst = p.type === 'instructor';
+    var isOwner = role === 'owner';
+    var partnerRole = role === 'partner_admin' || role === 'instructor_admin';
+    var d = bill.detail || {};
+    var h = '<section class="card" id="billCard">';
+    if (isInst) {
+      h += '<h2 class="ct">이번 달 정산 <span class="cnt">' + fmtMonth(S.month) + '</span></h2>';
+      h += brow('제자', num0(d.count) + '명 · 월 회원비 합계 ' + won(d.sum_fee));
+      h += brow('연습실 임대료 (청구액)', won(bill.amount), 'big');
+      h += brow('강사료 정산', won(d.instructor_pay));
+      if (d.fee_groups && d.fee_groups.length) {
+        h += brow('회원비 구성', d.fee_groups.map(function (g) { return won(g.fee) + ' × ' + g.n + '명'; }).join(' · '));
+      }
+      h += '<div class="freebadge">JDrum 악보 이용료는 임대료에 무료 포함</div>';
+      if (typeof d.inst_base === 'number') {
+        h += '<p class="hint" style="margin:10px 0 0">연습실 임대료 = 제자 월 회원비 − 강사료 고정액(' + won(d.inst_base) + '), 임대료 상한 ' + won(d.inst_rent_cap) + '<br>강사료 = 회원비 − 연습실 임대료</p>';
+      }
+    } else {
+      h += '<h2 class="ct">이번 달 청구액 <span class="cnt">' + fmtMonth(S.month) + '</span></h2>';
+      h += brow('청구 인원', num0(d.count) + '명 (기준 ' + num0(d.incl) + '명 포함)');
+      h += brow('기본 요금', won(d.base));
+      h += brow('초과 요금', num0(d.over) + '명 × ' + won(d.extra));
+      h += brow('이번 달 청구액', won(bill.amount), 'big');
+    }
+    h += '<div class="payrow">';
+    if (isOwner) {
+      h += payChip(bill.status);
+      if (bill.status === 'pending_confirm') h += '<span class="hint" style="margin:0">입금 확인 요청이 들어왔습니다</span>';
+      h += '<span class="grow"></span>';
+      if (bill.status === 'paid') h += '<button class="btn ghost sm" data-act="pay" data-key="' + bill.key + '" data-op="unconfirm">입금 확정 취소</button>';
+      else h += '<button class="btn sm" data-act="pay" data-key="' + bill.key + '" data-op="confirm">입금 확정</button>';
+    } else if (partnerRole) {
+      h += payChip(bill.status) + '<span class="grow"></span>';
+      if (bill.status === 'unpaid') h += '<button class="btn sm" data-act="pay" data-key="' + bill.key + '" data-op="request">입금 확인 요청</button>';
+      else if (bill.status === 'pending_confirm') h += '<span class="hint" style="margin:0">메인 관리자 확인을 기다리는 중입니다</span>';
+      else if (bill.confirmed_at) h += '<span class="hint" style="margin:0">' + esc(fmtDT(bill.confirmed_at)) + ' 확정</span>';
+    }
+    h += '</div></section>';
+    return h;
+  }
+
+  function renderPartnerDetail(partnerId, showBack) {
+    var p = findById(S.partners, partnerId);
+    var role = S.profile.role;
+    var isOwner = role === 'owner', isSub = role === 'sub_admin', partnerRole = isPartnerRole();
+    if (!p) return (showBack ? '<button class="back" data-act="close-detail">‹ 돌아가기</button>' : '') + '<div class="empty">협력사를 찾을 수 없습니다.</div>';
+    var bill = billOf('partner', p.id);
+    var pms = S.pms.filter(function (m) { return m.partner_id === p.id; }).sort(function (a, b) {
+      var sa = a.status === 'paused' ? 1 : 0, sb = b.status === 'paused' ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    });
+    var isInst = p.type === 'instructor';
+    var memberWord = isInst ? '제자' : '회원';
+    var showMoney = isOwner || partnerRole;
+    var h = '';
+    if (showBack) h += '<button class="back" data-act="close-detail">‹ 협력사</button>';
+    h += '<div class="det-head"><h1 class="det-title">' + esc(p.name) + '</h1><span class="tag t-' + p.type + '">' + TYPE_LABEL[p.type] + '</span></div>';
+    h += '<p class="det-sub">' + headPrefix(p.type) + ' ' + esc(p.manager_name || '-') + (p.phone ? ' · ' + esc(p.phone) : '') + '</p>';
+    if (showMoney && bill) h += billCardHtml(bill, p, role);
+    else if (isSub) h += '<div class="hintbox">요금·입금 정보는 메인 관리자만 볼 수 있습니다. 서브 관리자는 회원 관리와 요청 정리만 할 수 있습니다.</div>';
+    h += '<section class="card"><h2 class="ct">기본 정보</h2>' +
+      '<div class="kv"><span class="k">' + headPrefix(p.type) + '</span><span class="v">' + esc(p.manager_name || '-') + '</span></div>' +
+      '<div class="kv"><span class="k">연락처</span><span class="v">' + esc(p.phone || '-') + '</span></div>' +
+      '<div class="kv"><span class="k">메모</span><span class="v">' + (p.memo ? esc(p.memo) : '-') + '</span></div>';
+    if (isOwner) h += '<div class="btnrow"><button class="btn ghost" data-act="edit-partner" data-id="' + p.id + '">정보 수정</button></div>';
+    else if (isSub) h += '<div class="btnrow"><button class="btn ghost" data-act="edit-memo" data-id="' + p.id + '">연락 메모 수정</button></div>';
+    h += '</section>';
+    h += '<section class="card" id="pmCard"><h2 class="ct">' + memberWord + ' <span class="cnt">' + pms.length + '명</span></h2>';
+    h += '<button class="btn plus" data-act="add-pmember" data-partner="' + p.id + '">+ ' + memberWord + ' 추가</button>';
+    if (!pms.length) h += '<div class="empty sm">아직 등록된 ' + memberWord + '이 없습니다.</div>';
+    else {
+      h += '<div class="mlist">';
+      pms.forEach(function (m) {
+        var feeLine = '';
+        if (isInst && showMoney && isFeeNum(m.fee)) feeLine = '월 ' + won(m.fee) + splitSuffix(m.fee);
+        h += '<div class="mrow" data-act="edit-pmember" data-id="' + m.id + '" data-pm="' + m.id + '">' +
+          '<div class="mm"><div class="mm-name">' + esc(m.name) + ' <span class="badge ' + (m.status === 'paused' ? 'b-pause' : 'b-active') + '">' + (m.status === 'paused' ? '휴회' : '활동') + '</span></div>' +
+          '<div class="mm-sub">' + (m.phone_last4 ? '끝번호 ' + esc(m.phone_last4) : '') + (m.note ? (m.phone_last4 ? ' · ' : '') + esc(m.note) : '') + '</div>' +
+          (feeLine ? '<div class="mm-fee">' + esc(feeLine) + '</div>' : '') + '</div>' +
+          '<button class="btn pill" data-act="toggle-pmember" data-id="' + m.id + '">' + (m.status === 'paused' ? '복귀' : '휴회') + '</button>' +
+          '</div>';
+      });
+      h += '</div>';
+    }
+    h += '</section>';
+    if (isOwner) h += '<div class="danger-zone"><button class="btn danger" data-act="ask-delete-partner" data-id="' + p.id + '">협력사 삭제</button></div>';
+    return h;
+  }
+  function isFeeNum(f) { var x = Number(f); return isFinite(x) && x > 0; }
+
+  /* ═════════════════════════ 렌더: 우리 회원 / 이번 달 청구 (협력사·제휴 강사) ═════════════════════════ */
+  function renderBill() {
+    var role = S.profile.role;
+    var isInst = role === 'instructor_admin';
+    var title = isInst ? '이번 달 정산' : '이번 달 청구';
+    var own = findById(S.partners, S.profile.partner_id) || S.partners[0];
+    if (!own) return '<h1 class="pt">' + title + '</h1><div class="empty">연결된 협력사 정보가 없습니다.</div>';
+    var bill = billOf('partner', own.id);
+    var h = '<h1 class="pt">' + title + '</h1><p class="ps">' + fmtMonth(S.month) + ' · ' + esc(own.name) + '</p>';
+    if (!bill) {
+      h += '<div class="empty">이번 달 ' + (isInst ? '정산' : '청구') + ' 내역이 아직 없습니다. 메인 관리자가 월별 청구를 만든 뒤 표시됩니다.</div>';
+      return h;
+    }
+    h += billCardHtml(bill, own, role);
+    if (isInst) {
+      var pms = S.pms.filter(function (m) { return m.partner_id === own.id && m.status === 'active'; }).sort(function (a, b) {
+        return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+      });
+      var c = (bill.detail && typeof bill.detail.inst_base === 'number') ? { base: bill.detail.inst_base, cap: bill.detail.inst_rent_cap } : instConsts();
+      h += '<section class="card" id="instMembersCard"><h2 class="ct">제자별 정산 참고 <span class="cnt">' + pms.length + '명</span></h2>';
+      if (!pms.length) h += '<div class="empty sm">활동 중인 제자가 없습니다.</div>';
+      else {
+        h += '<div class="mlist">';
+        pms.forEach(function (m) {
+          var fee = num0(m.fee);
+          var split = c ? instSplit(fee, { instructor_base: c.base, instructor_rent_cap: c.cap }) : null;
+          h += '<div class="mrow" style="cursor:default"><div class="mm"><div class="mm-name">' + esc(m.name) + '</div>' +
+            '<div class="mm-sub">월 회원비 ' + won(fee) + (split ? ' · 임대 ' + won(split.rent) + ' / 강사 ' + won(split.pay) : '') + '</div></div></div>';
+        });
+        h += '</div>';
+      }
+      h += '</section>';
+    }
+    return h;
+  }
+
+  /* ═════════════════════════ 렌더: 개인·레슨 (owner·sub_admin) ═════════════════════════ */
+  function memberPayControls(bill, role) {
+    if (!bill) return '';
+    var h = payChip(bill.status);
+    if (role === 'owner') {
+      if (bill.status === 'paid') h += '<button class="btn pill" data-act="pay" data-key="' + bill.key + '" data-op="unconfirm">되돌리기</button>';
+      else h += '<button class="btn sm" data-act="pay" data-key="' + bill.key + '" data-op="confirm">입금 확정</button>';
+    } else if (role === 'sub_admin') {
+      if (bill.status === 'unpaid') h += '<button class="btn pill" data-act="pay" data-key="' + bill.key + '" data-op="request">입금 확인 요청</button>';
+    }
+    return h;
+  }
+  function renderMembersTab() {
+    var role = S.profile.role, isOwner = role === 'owner';
+    var personal = S.members.filter(function (m) { return m.kind === 'personal'; });
+    var lessons = S.members.filter(function (m) { return m.kind === 'lesson'; });
+    function sortActive(arr) {
+      return arr.slice().sort(function (a, b) {
+        var sa = a.status === 'paused' ? 1 : 0, sb = b.status === 'paused' ? 1 : 0;
+        if (sa !== sb) return sa - sb;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+      });
+    }
+    personal = sortActive(personal); lessons = sortActive(lessons);
+    var h = '<h1 class="pt">개인·레슨</h1><p class="ps">개인 악보회원(유료) · 레슨회원(무료)</p>';
+    h += '<button class="btn plus" data-act="add-member">+ 회원 추가</button>';
+    h += '<section class="card" id="personalCard"><h2 class="ct">개인 악보회원 <span class="cnt">' + personal.length + '명' +
+      (isOwner && S.cfg ? ' · 월 ' + won(S.cfg.personal_monthly) + ' 기준' : '') + '</span></h2>';
+    if (!personal.length) h += '<div class="empty sm">등록된 개인 악보회원이 없습니다.</div>';
+    else {
+      h += '<div class="mlist">';
+      personal.forEach(function (m) {
+        var bill = billOf('member', m.id);
+        var st = memberState(m);
+        h += '<div class="mrow" data-act="edit-member" data-id="' + m.id + '" data-mem="' + m.id + '">' +
+          '<div class="mm"><div class="mm-name">' + esc(m.name) + ' ' + stateBadge(st) + '</div>' +
+          '<div class="mm-sub">' + esc(m.phone || '연락처 없음') + (m.expires_at ? ' · 만료 ' + esc(String(m.expires_at).slice(0, 10)) : '') + (m.note ? ' · ' + esc(m.note) : '') + '</div>' +
+          (isOwner && S.cfg ? '<div class="mm-fee">월 ' + won(S.cfg.personal_monthly) + '</div>' : '') + '</div>' +
+          '<div class="m-act">' + (m.status === 'paused' ? '' : memberPayControls(bill, role)) + '</div></div>';
+      });
+      h += '</div>';
+    }
+    h += '</section>';
+    h += '<section class="card" id="lessonCard"><h2 class="ct">레슨회원 <span class="cnt">' + lessons.length + '명 · 무료</span></h2>';
+    if (!lessons.length) h += '<div class="empty sm">등록된 레슨회원이 없습니다.</div>';
+    else {
+      h += '<div class="mlist">';
+      lessons.forEach(function (m) {
+        var st = memberState(m);
+        h += '<div class="mrow" data-act="edit-member" data-id="' + m.id + '" data-mem="' + m.id + '">' +
+          '<div class="mm"><div class="mm-name">' + esc(m.name) + ' ' + stateBadge(st) + '</div>' +
+          '<div class="mm-sub">' + esc(m.phone || '연락처 없음') + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>' +
+          '<div class="m-act"><span class="tag t-free">무료</span></div></div>';
+      });
+      h += '</div>';
+    }
+    h += '</section>';
+    if (isOwner) h += '<p class="hint">개인 악보회원 요금은 <b>설정</b> 탭에서 바꿀 수 있습니다. 레슨회원은 무료입니다.</p>';
+    return h;
+  }
+
+  /* ═════════════════════════ 렌더: 요청 큐 ═════════════════════════ */
+  function reqSort(a, b) {
+    var rank = { waiting: 0, in_progress: 1, done: 2 };
+    var ra = rank[a.status] === undefined ? 0 : rank[a.status], rb = rank[b.status] === undefined ? 0 : rank[b.status];
+    if (ra !== rb) return ra - rb;
+    var pa = a.priority === 'high' ? 0 : 1, pb = b.priority === 'high' ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  }
+  function renderRequests() {
+    var role = S.profile.role, canEdit = role === 'owner' || role === 'sub_admin';
+    var list = S.requests.slice().sort(reqSort);
+    var counts = { waiting: 0, in_progress: 0, done: 0 };
+    list.forEach(function (r) { if (counts[r.status] !== undefined) counts[r.status]++; });
+    var h = '<h1 class="pt">요청 큐</h1><p class="ps">채보 요청 곡 목록</p>';
+    h += '<div class="hintbox"><b>자동 채보 규칙</b> — 곡 제목에 <b>(예시)</b>·<b>(테스트)</b>가 들어간 요청은 자동 채보에서 제외됩니다. 대기 중 <b>높음</b> 우선, 오래된 순으로 매일 <b>14:00 · 19:00</b> 처리됩니다.</div>';
+    h += '<button class="btn plus" data-act="add-request">+ 곡 요청 등록</button>';
+    h += '<div class="r-counts"><span class="tag t-waiting">대기 ' + counts.waiting + '</span><span class="tag t-in_progress">채보중 ' + counts.in_progress + '</span><span class="tag t-done">완료 ' + counts.done + '</span></div>';
+    if (!list.length) h += '<div class="empty">등록된 요청이 없습니다.</div>';
+    list.forEach(function (r) {
+      var excl = isExcludedReq(r);
+      var st = r.status || 'waiting';
+      h += '<div class="rcard" data-req="' + r.id + '">' +
+        '<div class="r-top"><span class="tag t-' + (r.priority === 'high' ? 'high' : 'normal') + '">' + (PRIORITY_LABEL[r.priority] || '보통') + '</span>' +
+        '<span class="tag t-' + st + '">' + (REQ_STATUS[st] || '대기') + '</span>' +
+        (excl ? '<span class="tag t-excl">자동 채보 제외</span>' : '') + '</div>' +
+        '<div class="r-title">' + esc(r.title) + '</div>' +
+        (r.artist ? '<div class="r-artist">' + esc(r.artist) + '</div>' : '') +
+        '<div class="r-meta">' + esc(r.requester_type || '개인') + (r.requester_name ? ' · ' + esc(r.requester_name) : '') + ' · ' + esc(fmtDT(r.created_at)) +
+        (r.youtube_url ? ' · <a class="link" href="' + esc(r.youtube_url) + '" target="_blank" rel="noopener">영상 보기 ↗</a>' : '') + '</div>' +
+        (r.note ? '<div class="r-note">' + esc(r.note) + '</div>' : '') +
+        (canEdit ? '<div class="r-actions"><div class="seg mini" role="group" aria-label="상태 변경">' +
+          REQ_STATUS_ORDER.map(function (s) {
+            return '<button data-act="req-status" data-id="' + r.id + '" data-status="' + s + '" aria-pressed="' + (st === s ? 'true' : 'false') + '">' + REQ_STATUS[s] + '</button>';
+          }).join('') +
+          '</div><button class="btn pill" data-act="req-priority" data-id="' + r.id + '">' + (r.priority === 'high' ? '보통으로' : '높음으로') + '</button></div>' : '') +
+        '</div>';
+    });
+    return h;
+  }
+
+  /* ═════════════════════════ 렌더: 설정 (owner) ═════════════════════════ */
+  function numField(label, id, value, unit) {
+    return '<label class="fld"><span>' + label + ' <i class="unit">(' + unit + ')</i></span><input id="' + id + '" inputmode="numeric" autocomplete="off" value="' + esc(String(value)) + '"></label>';
+  }
+  function exTablesHtml(cfg) {
+    var h = '<h3>실시간 계산 예시</h3>';
+    h += '<div class="exrow th"><span>제휴 강사 · 제자 1인 월 회원비</span><span>연습실 임대료</span><span>강사료</span></div>';
+    QUICK_FEES.forEach(function (q) {
+      var sp = instSplit(q.v, cfg);
+      h += '<div class="exrow" data-ex-fee="' + q.v + '"><span>' + won(q.v) + ' (' + q.l + ')</span><span>' + won(sp.rent) + '</span><span>' + won(sp.pay) + '</span></div>';
+    });
+    h += '<p class="exnote">기본값(강사료 고정 10만 · 임대료 상한 10만) 기준 15만 → 강사 10만 / 임대 5만, 20만 → 강사 10만 / 임대 10만, 25만 → 강사 15만 / 임대 10만, 30만 → 강사 20만 / 임대 10만. JDrum 악보 이용료는 임대료에 무료 포함.</p>';
+    h += '<div class="exrow th" style="margin-top:10px"><span>동호회 인원</span><span>초과 인원</span><span>월 요금</span></div>';
+    [10, 15, 20, 30].forEach(function (n) {
+      var over = Math.max(0, n - num0(cfg.club_limit));
+      h += '<div class="exrow" data-ex-club="' + n + '"><span>' + n + '명</span><span>' + over + '명</span><span>' + won(num0(cfg.club_base) + over * num0(cfg.club_extra)) + '</span></div>';
+    });
+    h += '<div class="exrow th" style="margin-top:10px"><span>학원 인원</span><span>초과 인원</span><span>월 요금</span></div>';
+    [25, 30, 35, 40].forEach(function (n) {
+      var over = Math.max(0, n - num0(cfg.academy_limit));
+      h += '<div class="exrow" data-ex-academy="' + n + '"><span>' + n + '명</span><span>' + over + '명</span><span>' + won(num0(cfg.academy_base) + over * num0(cfg.academy_extra)) + '</span></div>';
+    });
+    h += '<p class="exnote">개인 악보회원 월 회원비: ' + won(cfg.personal_monthly) + ' · 레슨회원: 무료</p>';
+    return h;
+  }
+  function readRateForm() {
+    function v(id) {
+      var el = document.getElementById(id);
+      var n = Number(String(el && el.value || '').replace(/[^0-9]/g, ''));
+      return isFinite(n) && n >= 0 ? Math.round(n) : 0;
+    }
+    var bank = document.getElementById('r-bank');
+    return {
+      personal_monthly: v('r-personal'),
+      club_base: v('r-club-base'), club_limit: v('r-club-limit'), club_extra: v('r-club-extra'),
+      academy_base: v('r-acad-base'), academy_limit: v('r-acad-limit'), academy_extra: v('r-acad-extra'),
+      instructor_base: v('r-inst-base'), instructor_rent_cap: v('r-inst-rent-cap'),
+      bank_notice: bank ? String(bank.value || '').trim() : ''
+    };
+  }
+  function updateRateExamples() {
+    var w = document.getElementById('exWrap');
+    if (w) w.innerHTML = exTablesHtml(readRateForm());
+  }
+  function supaCardHtml() {
+    var connected = S.mode === 'supa';
+    var cfg = S.supaCfg || {};
+    var h = '<section class="card" id="supaCard"><h2 class="ct">Supabase 연결 <span class="ok-pill' + (connected ? '' : ' off') + '">' + (connected ? '연결됨 · 실제 로그인 모드' : '체험(데모) 모드') + '</span></h2>';
+    h += '<p class="hint">Project URL과 <b>anon(공개) 키</b>를 넣으면 이메일·비밀번호 로그인과 DB RLS 권한 강제가 켜집니다. <b>service_role 키는 절대 넣지 마세요.</b></p>';
+    h += '<form id="supaForm" data-form="supa" novalidate>';
+    h += '<label class="fld"><span>Project URL</span><input id="f-supa-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://xxxxx.supabase.co" value="' + esc(cfg.url || '') + '"></label>';
+    h += '<label class="fld"><span>anon key</span><input id="f-supa-key" type="text" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi... (anon public key)" value="' + esc(cfg.anonKey || '') + '"></label>';
+    h += '<p class="err" id="supaErr"></p>';
+    h += '<div class="btnrow"><button class="btn primary" type="submit">연결 저장</button>' +
+      (connected ? '<button class="btn ghost" type="button" data-act="disconnect-supa">연결 해제</button>' : '') + '</div>';
+    h += '</form>';
+    h += '<p class="fld-note" style="margin-top:10px">저장하면 새로고침되며 로그인 화면으로 바뀝니다. 테이블·RLS는 저장소의 <b>supabase/schema.sql</b>을 Supabase SQL Editor에서 실행해 만듭니다.</p>';
+    h += '</section>';
+    return h;
+  }
+  function auditCardHtml() {
+    var h = '<section class="card" id="auditCard"><h2 class="ct">감사 로그 <span class="cnt">최근 ' + S.audit.length + '건</span></h2>';
+    if (!S.audit.length) h += '<div class="empty sm">기록이 없습니다.</div>';
+    else {
+      h += '<div class="loglist">';
+      S.audit.slice(0, 30).forEach(function (a) {
+        h += '<div class="logrow"><span class="log-time">' + esc(fmtDT(a.created_at)) + '</span><div class="log-body">' +
+          '<div class="log-act">' + esc(auditText(a)) + '</div>' +
+          '<div class="log-who">' + actorBadge(a) + ' ' + esc(a.actor_name || '시스템') + '</div></div></div>';
+      });
+      h += '</div>';
+    }
+    h += '</section>';
+    return h;
+  }
+  function infoCardHtml() {
+    var demo = S.mode === 'demo';
+    var h = '<section class="card"><h2 class="ct">JDrum 본체 · 앱 정보</h2>';
+    h += '<p class="hint">드럼 패드·리듬·필인 연습과 악보 아카이브는 JDrum 본체 웹앱에서 사용합니다.</p>';
+    h += '<a class="btn wide" href="' + JDRUM_URL + '" target="_blank" rel="noopener" id="jdrumLink">JDrum 본체 웹앱 열기 ↗</a>';
+    if (demo) h += '<div class="btnrow"><button class="btn ghost" data-act="ask-reset-demo">체험 데이터 초기화</button></div>';
+    h += '<p class="fld-note" style="margin-top:12px">JDrum 관리자 · 협력사 웹앱 v1.0 · GitHub Pages 정적 배포 · <a class="link" href="supabase/schema.sql" target="_blank" rel="noopener">schema.sql 보기</a></p>';
+    h += '</section>';
+    return h;
+  }
+  function renderSettings() {
+    var cfg = normalizeCfg(S.cfg || {});
+    var h = '<h1 class="pt">설정</h1><p class="ps">요금 기준 · Supabase 연결 · 감사 로그</p>';
+    h += '<form id="rateForm" data-form="rates" novalidate>';
+    h += '<section class="card"><h2 class="ct">요금 기준</h2>';
+    h += numField('개인 악보회원 월 회원비', 'r-personal', cfg.personal_monthly, '원');
+    h += '<div class="subct">동호회 (club)</div>';
+    h += '<div class="fld-row">' + numField('월 기본 요금', 'r-club-base', cfg.club_base, '원') + numField('포함 인원', 'r-club-limit', cfg.club_limit, '명') + numField('초과 1인당', 'r-club-extra', cfg.club_extra, '원') + '</div>';
+    h += '<div class="subct">학원 (academy)</div>';
+    h += '<div class="fld-row">' + numField('월 기본 요금', 'r-acad-base', cfg.academy_base, '원') + numField('포함 인원', 'r-acad-limit', cfg.academy_limit, '명') + numField('초과 1인당', 'r-acad-extra', cfg.academy_extra, '원') + '</div>';
+    h += '<div class="subct">제휴 강사 (instructor)</div>';
+    h += '<div class="fld-row">' + numField('강사료 고정액', 'r-inst-base', cfg.instructor_base, '원') + numField('연습실 임대료 상한', 'r-inst-rent-cap', cfg.instructor_rent_cap, '원') + '</div>';
+    h += '<p class="hint">연습실 임대료 = min(max(제자 월 회원비 − 강사료 고정액, 0), 임대료 상한) · 강사료 = 회원비 − 연습실 임대료 · JDrum 악보 이용료는 임대료에 무료 포함.</p>';
+    h += '<label class="fld"><span>입금 계좌 안내 (메인 관리자만 확인)</span><textarea id="r-bank" placeholder="예: 입금 계좌는 별도 안내">' + esc(cfg.bank_notice || '') + '</textarea>' +
+      '<span class="fld-note">공개 소스에 실제 계좌번호를 적지 말고, 필요할 때만 이 화면에서 입력하세요.</span></label>';
+    h += '<button class="btn wide" type="submit">요금 기준 저장</button>';
+    h += '<div class="exwrap" id="exWrap">' + exTablesHtml(cfg) + '</div>';
+    h += '</section></form>';
+    h += supaCardHtml();
+    h += auditCardHtml();
+    h += infoCardHtml();
+    return h;
+  }
+
+  /* ═════════════════════════ 감사 로그 문구 ═════════════════════════ */
+  function parseObj(x) {
+    if (!x) return null;
+    if (typeof x === 'string') { try { return JSON.parse(x); } catch (e) { return null; } }
+    return x;
+  }
+  function auditText(a) {
+    var after = parseObj(a.after_json), before = parseObj(a.before_json);
+    var table = a.target_table || '';
+    if (table === 'payments') {
+      var row = after || before || {};
+      var who = '';
+      if (row.target_type === 'partner') { var p = findById(S.partners, row.target_id); who = p ? p.name : '협력사'; }
+      else { var m = findById(S.members, row.target_id); who = m ? m.name : '개인 회원'; }
+      if (a.action === 'insert') return who + ' 이번 달 청구 ' + won(row.billed_amount) + '을 생성했습니다';
+      if (a.action === 'delete') return who + ' 이번 달 청구를 정리했습니다';
+      if (a.action === 'update') {
+        if (row.status === 'paid') return who + ' 입금을 확정했습니다';
+        if (row.status === 'pending_confirm') return who + ' 입금 확인을 요청했습니다';
+        if (row.status === 'unpaid') return who + ' 입금 확정을 취소했습니다';
+        return who + ' 입금 정보를 수정했습니다';
+      }
+    }
+    if (table === 'pricing_config') return '요금 기준을 수정했습니다';
+    var act = a.action === 'insert' ? '추가' : a.action === 'delete' ? '삭제' : '수정';
+    var nm = (after && (after.name || after.title)) || (before && (before.name || before.title)) || '';
+    if (table === 'partners') return '협력사 ' + (nm ? '‘' + nm + '’ ' : '') + (act === '수정' ? '정보를 수정했습니다' : act + '했습니다');
+    if (table === 'partner_members') {
+      if (a.action === 'update' && before && after && before.status !== after.status) return '‘' + nm + '’ 님을 ' + (after.status === 'paused' ? '휴회로 전환했습니다' : '활동으로 복귀시켰습니다');
+      return '‘' + nm + '’ 협력사 회원 정보를 ' + act + '했습니다';
+    }
+    if (table === 'members') {
+      if (a.action === 'update' && before && after && before.status !== after.status) return '‘' + nm + '’ 님을 ' + (after.status === 'paused' ? '휴회로 전환했습니다' : '활동으로 복귀시켰습니다');
+      return '‘' + nm + '’ 개인·레슨 회원 정보를 ' + act + '했습니다';
+    }
+    if (table === 'score_requests') {
+      if (a.action === 'insert') return '곡 요청 ‘' + nm + '’을 등록했습니다';
+      if (a.action === 'update' && before && after) {
+        if (before.status !== after.status) return '곡 요청 ‘' + nm + '’ 상태를 ' + (REQ_STATUS[after.status] || after.status) + '(으)로 바꿨습니다';
+        if (before.priority !== after.priority) return '곡 요청 ‘' + nm + '’ 우선순위를 ' + (PRIORITY_LABEL[after.priority] || after.priority) + '(으)로 바꿨습니다';
+      }
+      return '곡 요청 ‘' + nm + '’ 정보를 ' + act + '했습니다';
+    }
+    return (TABLE_LABEL[table] || table) + ' ' + act;
+  }
+  function actorBadge(a) {
+    var m = ROLE_META[a.actor_role];
+    if (!m) return '<span class="tag t-normal">시스템</span>';
+    return '<span class="role-badge ' + m.cls + '" style="padding:1px 7px;font-size:10.5px;gap:0">' + m.label + '</span>';
+  }
+
+  /* ═════════════════════════ 시트 ═════════════════════════ */
+  function openSheet(sheet) { S.sheet = sheet; renderSheet(); }
+  function closeSheet() { S.sheet = null; renderSheet(); }
+  function renderSheet() {
+    var root = document.getElementById('sheetRoot'); if (!root) return;
+    if (!S.sheet) { root.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); return; }
+    var s = S.sheet, inner = '';
+    if (s.type === 'role') inner = sheetRoleHtml();
+    else if (s.type === 'partner') inner = sheetPartnerHtml();
+    else if (s.type === 'pmember') inner = sheetPMemberHtml();
+    else if (s.type === 'member') inner = sheetMemberHtml();
+    else if (s.type === 'request') inner = sheetRequestHtml();
+    else if (s.type === 'confirm') inner = sheetConfirmHtml();
+    root.innerHTML = '<div class="backdrop" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true">' + inner + '</div>';
+    document.documentElement.classList.add('sheet-open');
+  }
+  function sheetRoleHtml() {
+    var cur = S.profile.role;
+    var h = '<div class="sheet-h"><h2>역할 전환 <span class="demo-pill">(데모)</span></h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+    h += '<p class="sh-sub">역할을 바꿔 가며 화면과 권한 분리를 직접 눌러 확인해 보세요. 같은 체험 데이터를 역할마다 다르게 봅니다.</p>';
+    h += '<div class="rolelist">';
+    Object.keys(ROLE_META).forEach(function (k) {
+      var r = ROLE_META[k];
+      h += '<button class="roleopt" data-act="switch-role" data-role="' + k + '" aria-pressed="' + (cur === k ? 'true' : 'false') + '">' +
+        '<span class="ro-top"><span class="role-badge ' + r.cls + '"><span class="dot"></span>' + r.label + '</span><b>' + r.full + '</b>' + (cur === k ? '<span class="ro-cur">현재 역할</span>' : '') + '</span>' +
+        '<span class="ro-desc">' + r.desc + '</span></button>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function sheetPartnerHtml() {
+    var s = S.sheet;
+    var p = s.id ? findById(S.partners, s.id) : null;
+    if (s.mode === 'memo') {
+      return '<div class="sheet-h"><h2>연락 메모 수정</h2><button class="x" data-act="close-sheet">✕</button></div>' +
+        '<p class="sh-sub">' + esc(p ? p.name : '') + ' · 서브 관리자는 연락 메모만 수정할 수 있습니다.</p>' +
+        '<form data-form="partner" data-mode="memo" data-id="' + (p ? p.id : '') + '">' +
+        '<label class="fld"><span>연락 메모</span><textarea id="f-memo" placeholder="예: 매주 토요일 오후 합주">' + esc(p ? (p.memo || '') : '') + '</textarea></label>' +
+        '<p class="err" id="sheetErr"></p>' +
+        '<button class="btn wide" type="submit">저장</button></form>';
+    }
+    var kind = s.kind || (p ? p.type : 'club');
+    var title = s.mode === 'edit' ? '협력사 정보 수정' : '협력사 추가';
+    var h = '<div class="sheet-h"><h2>' + title + '</h2><button class="x" data-act="close-sheet">✕</button></div>';
+    h += '<form data-form="partner" data-mode="' + s.mode + '" data-id="' + (p ? p.id : '') + '" novalidate>';
+    h += '<div class="fld"><span>구분</span><div class="seg" id="pKindSeg">' +
+      [['club', '동호회'], ['academy', '학원'], ['instructor', '제휴 강사']].map(function (k) {
+        return '<button type="button" data-act="set-kind" data-kind="' + k[0] + '" aria-pressed="' + (kind === k[0] ? 'true' : 'false') + '">' + k[1] + '</button>';
+      }).join('') +
+      '</div><input type="hidden" id="f-kind" value="' + kind + '"></div>';
+    h += '<label class="fld"><span id="kindNameLbl">' + (kind === 'instructor' ? '이름 (상호)' : '이름') + '</span><input id="f-name" autocomplete="off" placeholder="예: ' + (kind === 'instructor' ? '원스틱 드럼레슨' : '리듬 드럼동호회') + '" value="' + esc(p ? p.name : '') + '"></label>';
+    h += '<label class="fld"><span id="kindHeadLbl">' + headPrefix(kind) + ' 이름</span><input id="f-manager" autocomplete="off" placeholder="예: 김하모" value="' + esc(p ? (p.manager_name || '') : '') + '"></label>';
+    h += '<label class="fld"><span>연락처 (선택)</span><input id="f-phone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" value="' + esc(p ? (p.phone || '') : '') + '"></label>';
+    h += '<label class="fld"><span>메모 (선택)</span><textarea id="f-memo" placeholder="운영 시간·특이사항">' + esc(p ? (p.memo || '') : '') + '</textarea></label>';
+    h += '<p class="hint" id="kindHint"' + (kind === 'instructor' ? '' : ' hidden') + '>제휴 강사: 제자 1인당 월 회원비에서 강사료 고정액을 뺀 나머지(임대료 상한까지)가 연습실 임대료가 됩니다. JDrum 악보 이용료는 임대료에 무료 포함입니다.</p>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (s.mode === 'edit' ? '수정 저장' : '추가') + '</button></form>';
+    return h;
+  }
+  function sheetPMemberHtml() {
+    var s = S.sheet;
+    var m = s.id ? findById(S.pms, s.id) : null;
+    var p = s.id ? (m ? findById(S.partners, m.partner_id) : null) : findById(S.partners, s.partnerId);
+    if (!p) return '<div class="sheet-h"><h2>안내</h2><button class="x" data-act="close-sheet">✕</button></div><p class="sh-sub">협력사를 찾을 수 없습니다.</p>';
+    var isInst = p.type === 'instructor';
+    var memberWord = isInst ? '제자' : '회원';
+    var role = S.profile.role;
+    var fee = m ? num0(m.fee) : (isInst ? 200000 : 0);
+    var h = '<div class="sheet-h"><h2>' + esc((m ? memberWord + ' 수정' : memberWord + ' 추가') + ' · ' + p.name) + '</h2><button class="x" data-act="close-sheet">✕</button></div>';
+    h += '<form data-form="pmember" data-id="' + (m ? m.id : '') + '" data-partner="' + p.id + '" novalidate>';
+    h += '<label class="fld"><span>' + memberWord + ' 이름</span><input id="f-name" autocomplete="off" placeholder="예: ' + (isInst ? '홍길동' : '회원 이름') + '" value="' + esc(m ? m.name : '') + '"></label>';
+    h += '<label class="fld"><span>연락처 끝 4자리 (선택)</span><input id="f-last4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="예: 0123" value="' + esc(m ? (m.phone_last4 || '') : '') + '"></label>';
+    if (isInst) {
+      h += '<div class="fld"><span>제자 1인당 월 회원비 (원)</span><input id="f-fee" inputmode="numeric" autocomplete="off" value="' + esc(String(fee)) + '">' +
+        '<div class="quickfees">' + QUICK_FEES.map(function (q) {
+          return '<button type="button" data-act="quick-fee" data-fee="' + q.v + '" aria-pressed="' + (Number(fee) === q.v ? 'true' : 'false') + '">' + q.l + '</button>';
+        }).join('') + '</div></div>';
+      if (role !== 'sub_admin') h += '<div class="preview" id="feePreview">' + currentFeePreview() + '</div>';
+    }
+    h += '<label class="fld"><span>메모 (선택)</span><input id="f-note" autocomplete="off" placeholder="예: 입문 3개월차" value="' + esc(m ? (m.note || '') : '') + '"></label>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (m ? '저장' : memberWord + ' 등록') + '</button></form>';
+    if (m) {
+      h += '<div class="btnrow"><button class="btn ghost" type="button" data-act="toggle-pmember" data-id="' + m.id + '">' + (m.status === 'paused' ? '활동으로 복귀' : '휴회로 전환') + '</button>' +
+        (role === 'owner' ? '<button class="btn danger" type="button" data-act="ask-delete-pmember" data-id="' + m.id + '">삭제</button>' : '') + '</div>';
+      if (role !== 'owner') h += '<p class="fld-note" style="margin-top:8px">데이터 삭제는 메인 관리자만 할 수 있습니다. 필요 없는 회원은 휴회로 전환하세요.</p>';
+    }
+    if (isInst) h += '<p class="fld-note" style="margin-top:8px">JDrum 악보 이용료는 연습실 임대료에 무료 포함됩니다.</p>';
+    return h;
+  }
+  function sheetMemberHtml() {
+    var s = S.sheet;
+    var m = s.id ? findById(S.members, s.id) : null;
+    var role = S.profile.role, isOwner = role === 'owner';
+    var kind = s.kind || (m ? m.kind : 'personal');
+    var h = '<div class="sheet-h"><h2>' + (m ? '회원 수정' : '회원 추가') + '</h2><button class="x" data-act="close-sheet">✕</button></div>';
+    h += '<form data-form="member" data-id="' + (m ? m.id : '') + '" novalidate>';
+    h += '<div class="fld"><span>구분</span><div class="seg" id="mKindSeg">' +
+      [['lesson', '레슨회원 (무료)'], ['personal', '개인 악보회원' + (isOwner && S.cfg ? ' (월 ' + won(S.cfg.personal_monthly) + ')' : '')]].map(function (k) {
+        return '<button type="button" data-act="set-mkind" data-kind="' + k[0] + '" aria-pressed="' + (kind === k[0] ? 'true' : 'false') + '">' + k[1] + '</button>';
+      }).join('') + '</div><input type="hidden" id="f-mkind" value="' + kind + '"></div>';
+    h += '<label class="fld"><span>이름</span><input id="f-name" autocomplete="off" placeholder="예: 홍길동" value="' + esc(m ? m.name : '') + '"></label>';
+    h += '<label class="fld"><span>연락처 (선택)</span><input id="f-phone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" value="' + esc(m ? (m.phone || '') : '') + '"></label>';
+    h += '<label class="fld"><span>만료일 (선택)</span><input id="f-expires" type="date" value="' + esc(m && m.expires_at ? String(m.expires_at).slice(0, 10) : '') + '"></label>';
+    h += '<label class="fld"><span>메모 (선택)</span><textarea id="f-note" placeholder="예: 악보 3곡 신청">' + esc(m ? (m.note || '') : '') + '</textarea></label>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (m ? '저장' : '회원 등록') + '</button></form>';
+    if (m) {
+      h += '<div class="btnrow"><button class="btn ghost" type="button" data-act="toggle-member" data-id="' + m.id + '">' + (m.status === 'paused' ? '활동으로 복귀' : '휴회로 전환') + '</button>' +
+        (isOwner ? '<button class="btn danger" type="button" data-act="ask-delete-member" data-id="' + m.id + '">삭제</button>' : '') + '</div>';
+      if (!isOwner) h += '<p class="fld-note" style="margin-top:8px">데이터 삭제는 메인 관리자만 할 수 있습니다. 필요 없는 회원은 휴회로 전환하세요.</p>';
+    }
+    return h;
+  }
+  function sheetRequestHtml() {
+    var role = S.profile.role;
+    var defType = (role === 'partner_admin' || role === 'instructor_admin') ? '협력사' : '개인';
+    var own = (role === 'partner_admin' || role === 'instructor_admin') ? (findById(S.partners, S.profile.partner_id) || S.partners[0]) : null;
+    var defName = own ? own.name : S.profile.name;
+    var h = '<div class="sheet-h"><h2>곡 요청 등록</h2><button class="x" data-act="close-sheet">✕</button></div>';
+    h += '<form data-form="request" novalidate>';
+    h += '<label class="fld"><span>곡 제목</span><input id="f-title" autocomplete="off" placeholder="예: Hotel California"></label>';
+    h += '<label class="fld"><span>아티스트 (선택)</span><input id="f-artist" autocomplete="off" placeholder="예: Eagles"></label>';
+    h += '<label class="fld"><span>유튜브 URL (선택)</span><input id="f-url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/..."></label>';
+    h += '<div class="fld"><span>요청 구분</span><div class="seg" id="rTypeSeg">' + REQ_TYPES.map(function (t) {
+      return '<button type="button" data-act="set-rtype" data-kind="' + t + '" aria-pressed="' + (defType === t ? 'true' : 'false') + '">' + t + '</button>';
+    }).join('') + '</div><input type="hidden" id="f-rtype" value="' + defType + '"></div>';
+    h += '<label class="fld"><span>요청자 이름</span><input id="f-rname" autocomplete="off" value="' + esc(defName) + '"></label>';
+    h += '<label class="fld"><span>메모 (선택)</span><textarea id="f-note" placeholder="예: 인트로 필인 포함"></textarea></label>';
+    h += '<p class="hint">제목에 <b>(예시)</b>·<b>(테스트)</b>가 들어가면 자동 채보 대상에서 제외됩니다.</p>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">요청 등록</button></form>';
+    return h;
+  }
+  function sheetConfirmHtml() {
+    var s = S.sheet;
+    return '<div class="sheet-h"><h2>' + esc(s.title || '확인') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>' +
+      '<p class="sh-sub">' + (s.msg || '') + '</p>' +
+      '<div class="btnrow"><button class="btn ghost" data-act="close-sheet">취소</button>' +
+      '<button class="btn danger" data-act="confirm-yes" data-kind="' + esc(s.kind || '') + '" data-id="' + esc(s.id || '') + '">' + esc(s.okLabel || '확인') + '</button></div>';
+  }
+  function failSheet(msg) { setText('sheetErr', msg); }
+
+  /* ═════════════════════════ 액션: 폼 제출 ═════════════════════════ */
+  async function submitLogin() {
+    var email = val('f-email').trim(), pass = val('f-pass');
+    if (!email || !pass) { setText('loginErr', '이메일과 비밀번호를 모두 입력하세요.'); return; }
+    setText('loginErr', '로그인 중…');
+    var r = await DB.sb.auth.signInWithPassword({ email: email, password: pass });
+    if (r.error) { S.loginError = '이메일 또는 비밀번호가 맞지 않습니다.'; render(); return; }
+    S.loginError = '';
+    await enterSupaSession(r.data.session);
+  }
+  async function submitRates() {
+    var data = readRateForm();
+    var res = await opSaveCfg(data);
+    if (res.error) return toast('저장 실패: ' + res.error);
+    S.sheet = null;
+    toast('요금 기준을 저장했습니다.');
+  }
+  async function submitSupa() {
+    var url = val('f-supa-url').trim().replace(/\/+$/, '');
+    var key = val('f-supa-key').trim();
+    function fail(m) { var el = document.getElementById('supaErr'); if (el) el.textContent = m; }
+    if (!/^https:\/\/[^\s\/]+(\.[^\s\/]+)+$/i.test(url)) return fail('Project URL은 https:// 로 시작하는 주소여야 합니다. 예: https://xxxx.supabase.co');
+    if (!key) return fail('anon key를 입력하세요.');
+    if (isServiceRoleKey(key)) return fail('service_role 키는 사용할 수 없습니다. Supabase의 anon(공개) 키만 입력하세요.');
+    fail('연결 확인 중…');
+    try {
+      var res = await fetch(url + '/auth/v1/settings', { headers: { apikey: key } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (e) {
+      return fail('연결 확인에 실패했습니다. URL·anon key·네트워크를 확인하세요. (' + (e && e.message ? e.message : e) + ')');
+    }
+    try { localStorage.setItem(LS.SUPA, JSON.stringify({ url: url, anonKey: key })); } catch (e) {}
+    location.reload();
+  }
+  async function submitPartner(form) {
+    var mode = form.dataset.mode, id = form.dataset.id || null;
+    if (mode === 'memo') {
+      if (S.profile.role !== 'owner' && S.profile.role !== 'sub_admin') return failSheet('권한이 없습니다.');
+      var res0 = await opSavePartner({ memo: val('f-memo').trim() }, id);
+      if (res0.error) return failSheet(res0.error);
+      S.sheet = null; renderSheet(); toast('연락 메모를 저장했습니다.'); return;
+    }
+    if (S.profile.role !== 'owner') return failSheet('권한이 없습니다.');
+    var kind = val('f-kind') || 'club';
+    var name = val('f-name').trim();
+    if (!name) return failSheet('이름을 입력하세요.');
+    var data = { name: name, type: kind, manager_name: val('f-manager').trim(), phone: val('f-phone').trim(), memo: val('f-memo').trim() };
+    var res = await opSavePartner(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(mode === 'edit' ? '협력사 정보를 수정했습니다.' : (kind === 'instructor' ? '제휴 강사를 추가했습니다. 제자를 등록해 보세요.' : '협력사를 추가했습니다. 회원을 등록해 보세요.'));
+  }
+  async function submitPMember(form) {
+    var id = form.dataset.id || null, partnerId = form.dataset.partner;
+    var p = findById(S.partners, partnerId);
+    if (!p) return failSheet('협력사를 찾을 수 없습니다.');
+    var memberWord = p.type === 'instructor' ? '제자' : '회원';
+    var name = val('f-name').trim();
+    if (!name) return failSheet(memberWord + ' 이름을 입력하세요.');
+    var last4 = val('f-last4').replace(/[^0-9]/g, '').slice(0, 4);
+    var data = { partner_id: partnerId, name: name, phone_last4: last4, note: val('f-note').trim() };
+    if (p.type === 'instructor') {
+      var fee = Number(val('f-fee').replace(/[^0-9]/g, ''));
+      if (!isFinite(fee) || fee < 0) fee = 0;
+      data.fee = Math.round(fee);
+    } else { data.fee = 0; }
+    var res = await opSavePmember(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(id ? '저장했습니다.' : (p.type === 'instructor' ? '제자를 등록했습니다.' : '회원을 등록했습니다.'));
+  }
+  async function submitMember(form) {
+    var id = form.dataset.id || null;
+    var name = val('f-name').trim();
+    if (!name) return failSheet('이름을 입력하세요.');
+    var exp = val('f-expires') || null;
+    var data = { name: name, phone: val('f-phone').trim(), kind: val('f-mkind') || 'personal', expires_at: exp, note: val('f-note').trim() };
+    var res = await opSaveMember(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(id ? '저장했습니다.' : '회원을 등록했습니다.');
+  }
+  async function submitRequest(form) {
+    var title = val('f-title').trim();
+    if (!title) return failSheet('곡 제목을 입력하세요.');
+    var url = val('f-url').trim();
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+    var data = {
+      title: title, artist: val('f-artist').trim(), youtube_url: url,
+      requester_type: val('f-rtype') || '개인', requester_name: val('f-rname').trim() || S.profile.name,
+      priority: 'normal', status: 'waiting', note: val('f-note').trim()
+    };
+    var res = await opSaveRequest(data);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    var excl = /\((예시|테스트)\)|（(예시|테스트)）/.test(title);
+    toast(excl ? '요청을 등록했습니다. (예시)·(테스트) 곡은 자동 채보에서 제외됩니다.' : '곡 요청을 등록했습니다.');
+  }
+
+  /* ═════════════════════════ 액션: 클릭 ═════════════════════════ */
+  function applyKindUI(kind) {
+    var hid = document.getElementById('f-kind'); if (hid) hid.value = kind;
+    var seg = document.getElementById('pKindSeg');
+    if (seg) Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b.dataset.kind === kind ? 'true' : 'false'); });
+    var nm = document.getElementById('kindNameLbl'); if (nm) nm.textContent = kind === 'instructor' ? '이름 (상호)' : '이름';
+    var hl = document.getElementById('kindHeadLbl'); if (hl) hl.textContent = headPrefix(kind) + ' 이름';
+    var hint = document.getElementById('kindHint'); if (hint) hint.hidden = kind !== 'instructor';
+  }
+
+  document.addEventListener('click', async function (e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id');
+    var role = S.profile ? S.profile.role : '';
+
+    try {
+      if (act === 'open-role') { if (S.mode !== 'demo') return; openSheet({ type: 'role' }); return; }
+      if (act === 'close-sheet') { closeSheet(); return; }
+      if (act === 'switch-role') {
+        var nr = el.getAttribute('data-role');
+        if (S.mode !== 'demo' || !ROLE_META[nr]) return;
+        try { localStorage.setItem(LS.ROLE, nr); } catch (err) {}
+        S.sheet = null; S.detailPartnerId = null; S.tab = TABS_BY_ROLE[nr][0]; S.filter = 'all';
+        loadDemoIntoState();
+        render();
+        window.scrollTo(0, 0);
+        toast(ROLE_META[nr].full + ' 역할로 전환했습니다.');
+        return;
+      }
+      if (act === 'tab') {
+        var t = el.getAttribute('data-tab');
+        S.tab = t; S.detailPartnerId = null; S.sheet = null;
+        render(); window.scrollTo(0, 0); return;
+      }
+      if (act === 'open-partner') { S.detailPartnerId = id; render(); window.scrollTo(0, 0); return; }
+      if (act === 'close-detail') { S.detailPartnerId = null; render(); window.scrollTo(0, 0); return; }
+      if (act === 'filter') { S.filter = el.getAttribute('data-f'); render(); return; }
+
+      if (act === 'add-partner') { if (role !== 'owner') return; openSheet({ type: 'partner', mode: 'add', kind: 'club' }); return; }
+      if (act === 'edit-partner') {
+        if (role !== 'owner') return;
+        var pe = findById(S.partners, id); if (!pe) return;
+        openSheet({ type: 'partner', mode: 'edit', id: id, kind: pe.type }); return;
+      }
+      if (act === 'edit-memo') {
+        if (role !== 'owner' && role !== 'sub_admin') return;
+        openSheet({ type: 'partner', mode: 'memo', id: id }); return;
+      }
+      if (act === 'ask-delete-partner') {
+        if (role !== 'owner') return;
+        var pd = findById(S.partners, id); if (!pd) return;
+        var cnt = S.pms.filter(function (m) { return m.partner_id === id; }).length;
+        openSheet({ type: 'confirm', kind: 'delete-partner', id: id, title: '협력사 삭제', okLabel: '삭제',
+          msg: '<b>' + esc(pd.name) + '</b> 협력사와 소속 회원 ' + cnt + '명, 이번 달 청구 내역을 모두 삭제합니다. 되돌릴 수 없습니다.' });
+        return;
+      }
+      if (act === 'add-pmember') { openSheet({ type: 'pmember', partnerId: el.getAttribute('data-partner') }); return; }
+      if (act === 'edit-pmember') { openSheet({ type: 'pmember', id: id }); return; }
+      if (act === 'toggle-pmember') {
+        var pm = findById(S.pms, id); if (!pm) return;
+        var next = pm.status === 'paused' ? 'active' : 'paused';
+        S.sheet = null;
+        var res = await opSavePmember({ status: next }, id);
+        if (res.error) return toast('변경 실패: ' + res.error);
+        toast(next === 'paused' ? '‘' + pm.name + '’ 님을 휴회로 전환했습니다.' : '‘' + pm.name + '’ 님을 활동으로 복귀시켰습니다.');
+        return;
+      }
+      if (act === 'ask-delete-pmember') {
+        if (role !== 'owner') return;
+        var pmd = findById(S.pms, id); if (!pmd) return;
+        openSheet({ type: 'confirm', kind: 'delete-pmember', id: id, title: '회원 삭제', okLabel: '삭제',
+          msg: '‘<b>' + esc(pmd.name) + '</b>’ 님을 명단에서 완전히 삭제합니다. 되돌릴 수 없습니다.' });
+        return;
+      }
+      if (act === 'add-member') { if (role !== 'owner' && role !== 'sub_admin') return; openSheet({ type: 'member', kind: 'personal' }); return; }
+      if (act === 'edit-member') { if (role !== 'owner' && role !== 'sub_admin') return; openSheet({ type: 'member', id: id }); return; }
+      if (act === 'toggle-member') {
+        if (role !== 'owner' && role !== 'sub_admin') return;
+        var mm = findById(S.members, id); if (!mm) return;
+        var nextM = mm.status === 'paused' ? 'active' : 'paused';
+        S.sheet = null;
+        var resM = await opSaveMember({ status: nextM }, id);
+        if (resM.error) return toast('변경 실패: ' + resM.error);
+        toast(nextM === 'paused' ? '‘' + mm.name + '’ 님을 휴회로 전환했습니다.' : '‘' + mm.name + '’ 님을 활동으로 복귀시켰습니다.');
+        return;
+      }
+      if (act === 'ask-delete-member') {
+        if (role !== 'owner') return;
+        var mmd = findById(S.members, id); if (!mmd) return;
+        openSheet({ type: 'confirm', kind: 'delete-member', id: id, title: '회원 삭제', okLabel: '삭제',
+          msg: '‘<b>' + esc(mmd.name) + '</b>’ 님을 명단에서 완전히 삭제합니다. 되돌릴 수 없습니다.' });
+        return;
+      }
+      if (act === 'confirm-yes') {
+        var k = el.getAttribute('data-kind'), cid = el.getAttribute('data-id');
+        if (k === 'reset-demo') { try { localStorage.removeItem(LS.DEMO); } catch (err) {} location.reload(); return; }
+        if (role !== 'owner') return;
+        if (k === 'delete-partner') {
+          S.sheet = null;
+          if (S.detailPartnerId === cid) S.detailPartnerId = null;
+          var r1 = await opDeletePartner(cid);
+          if (r1.error) return toast('삭제 실패: ' + r1.error);
+          toast('협력사를 삭제했습니다.'); return;
+        }
+        if (k === 'delete-pmember') {
+          S.sheet = null;
+          var r2 = await opDeletePmember(cid);
+          if (r2.error) return toast('삭제 실패: ' + r2.error);
+          toast('회원을 삭제했습니다.'); return;
+        }
+        if (k === 'delete-member') {
+          S.sheet = null;
+          var r3 = await opDeleteMember(cid);
+          if (r3.error) return toast('삭제 실패: ' + r3.error);
+          toast('회원을 삭제했습니다.'); return;
+        }
+        return;
+      }
+      if (act === 'ask-reset-demo') {
+        if (role !== 'owner' || S.mode !== 'demo') return;
+        openSheet({ type: 'confirm', kind: 'reset-demo', id: '', title: '체험 데이터 초기화', okLabel: '초기화',
+          msg: '체험(데모) 데이터를 처음 상태로 되돌립니다. 추가·수정한 내용이 모두 사라집니다.' });
+        return;
+      }
+      if (act === 'pay') {
+        var bill = findBill(el.getAttribute('data-key'));
+        if (!bill) return;
+        var op = el.getAttribute('data-op');
+        if (op === 'request' && role === 'owner') return;
+        if ((op === 'confirm' || op === 'unconfirm') && role !== 'owner') return;
+        var pr = await opPayment(bill, op);
+        if (pr.error) return toast('처리 실패: ' + pr.error);
+        toast(op === 'request' ? '입금 확인 요청을 보냈습니다.' : (op === 'confirm' ? '입금을 확정했습니다.' : '입금 확정을 취소했습니다.'));
+        return;
+      }
+      if (act === 'add-request') { openSheet({ type: 'request' }); return; }
+      if (act === 'req-status') {
+        if (role !== 'owner' && role !== 'sub_admin') return;
+        var st = el.getAttribute('data-status');
+        var rr = await opUpdateRequest(id, { status: st });
+        if (rr.error) return toast('변경 실패: ' + rr.error);
+        toast('상태를 ' + (REQ_STATUS[st] || st) + '(으)로 바꿨습니다.');
+        return;
+      }
+      if (act === 'req-priority') {
+        if (role !== 'owner' && role !== 'sub_admin') return;
+        var rq = null;
+        S.requests.forEach(function (x) { if (x.id === id) rq = x; });
+        if (!rq) return;
+        var np = rq.priority === 'high' ? 'normal' : 'high';
+        var rp = await opUpdateRequest(id, { priority: np });
+        if (rp.error) return toast('변경 실패: ' + rp.error);
+        toast('우선순위를 ' + PRIORITY_LABEL[np] + '(으)로 바꿨습니다.');
+        return;
+      }
+      if (act === 'set-kind') { applyKindUI(el.getAttribute('data-kind')); return; }
+      if (act === 'set-mkind' || act === 'set-rtype') {
+        var hidId = act === 'set-mkind' ? 'f-mkind' : 'f-rtype';
+        var kk = el.getAttribute('data-kind');
+        var hid = document.getElementById(hidId); if (hid) hid.value = kk;
+        var sg = el.closest('.seg');
+        if (sg) Array.prototype.forEach.call(sg.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); });
+        return;
+      }
+      if (act === 'quick-fee') {
+        var inp = document.getElementById('f-fee'); if (inp) inp.value = el.getAttribute('data-fee');
+        var qw = el.closest('.quickfees');
+        if (qw) Array.prototype.forEach.call(qw.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); });
+        updateFeePreview();
+        return;
+      }
+      if (act === 'logout') {
+        try { if (DB.sb) await DB.sb.auth.signOut(); } catch (err) {}
+        S.profile = null; S.loginError = ''; S.detailPartnerId = null; S.sheet = null;
+        render(); return;
+      }
+      if (act === 'disconnect-supa') {
+        var hadLs = false;
+        try { hadLs = !!localStorage.getItem(LS.SUPA); localStorage.removeItem(LS.SUPA); } catch (err) {}
+        var g = window.JDRUM_ADMIN_SUPABASE;
+        if (!hadLs && g && g.url && g.anonKey) { toast('config.js에 연결 정보가 들어 있습니다. 저장소의 config.js를 비우면 데모 모드로 돌아갑니다.'); return; }
+        location.reload(); return;
+      }
+      if (act === 'retry-boot') { S.ready = false; render(); boot(); return; }
+    } catch (err) {
+      console.error(err);
+      toast('처리 중 오류: ' + (err && err.message ? err.message : err));
+    }
+  });
+
+  document.addEventListener('submit', async function (e) {
+    var form = e.target.closest ? e.target.closest('form[data-form]') : null;
+    if (!form) return;
+    e.preventDefault();
+    var kind = form.getAttribute('data-form');
+    try {
+      if (kind === 'login') await submitLogin();
+      else if (kind === 'rates') await submitRates();
+      else if (kind === 'supa') await submitSupa();
+      else if (kind === 'partner') await submitPartner(form);
+      else if (kind === 'pmember') await submitPMember(form);
+      else if (kind === 'member') await submitMember(form);
+      else if (kind === 'request') await submitRequest(form);
+    } catch (err) {
+      console.error(err);
+      var el = document.getElementById('sheetErr') || document.getElementById('loginErr') || document.getElementById('supaErr');
+      if (el) el.textContent = '오류: ' + (err && err.message ? err.message : err);
+      else toast('오류: ' + (err && err.message ? err.message : err));
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t) return;
+    if (t.closest && t.closest('#rateForm')) updateRateExamples();
+    if (t.id === 'f-fee') {
+      updateFeePreview();
+      var q = document.querySelector('.quickfees');
+      var v = Number(String(t.value || '').replace(/[^0-9]/g, ''));
+      if (q) Array.prototype.forEach.call(q.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', Number(b.getAttribute('data-fee')) === v ? 'true' : 'false'); });
+    }
+  });
+
+  window.addEventListener('unhandledrejection', function (e) { console.error('[JDrum-admin] unhandled', e.reason); });
+
+  /* 시작 */
+  boot();
+})();

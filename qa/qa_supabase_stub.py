@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Supabase 모드(실제 로그인 + RLS 형태 데이터) 검증 — 네트워크 없이 CDN 스크립트를 스텁으로 대체.
+
+검증:
+  · 로그인 화면 렌더 · 잘못된 비밀번호 오류
+  · owner 로그인 → 요약 612,000원 · 설정(요금 기준·감사 로그 2건) · 제휴 강사 상세
+  · sub_admin 로그인 → 요약/설정 없음 · 금액 없는 협력사 목록 · 입금 확인 요청 버튼
+  · partner_admin 로그인 → 자기 곳만 · 32,000원 입금 완료
+  · instructor_admin 로그인 → 제자 6명 · 정산 500,000/750,000 · 무료 포함 배지
+  · 권한 없는 계정 → '관리자 권한이 없습니다' · 로그아웃
+"""
+import json, os, pathlib, re, sys, threading, functools, http.server, socketserver
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path('/workspace/work/jdrum-admin-web')
+PORT = 8768
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+class Srv(socketserver.TCPServer):
+    allow_reuse_address = True
+threading.Thread(target=lambda: Srv(('127.0.0.1', PORT), functools.partial(Quiet, directory=str(ROOT))).serve_forever(), daemon=True).start()
+
+STUB = r"""
+(function(){
+  var DB = {
+    partners: [
+      { id:'p-club', name:'리듬 드럼동호회', type:'club', manager_name:'김하모', phone:'010-0000-0001', memo:'합주', active:true, created_at:'2027-01-01T01:00:00Z' },
+      { id:'p-acad', name:'스틱 음악학원', type:'academy', manager_name:'박원장', phone:'010-0000-0002', memo:'', active:true, created_at:'2027-01-01T01:05:00Z' },
+      { id:'p-inst', name:'원스틱 드럼레슨', type:'instructor', manager_name:'이스틱', phone:'010-0000-0003', memo:'', active:true, created_at:'2027-01-01T01:10:00Z' }
+    ],
+    partner_members: [],
+    members: [
+      { id:'m-p1', name:'개인회원 01', phone:'010-0000-0101', kind:'personal', status:'active', expires_at:null, note:'', created_at:'2027-01-01T01:00:00Z' },
+      { id:'m-p2', name:'개인회원 02', phone:'010-0000-0102', kind:'personal', status:'active', expires_at:null, note:'', created_at:'2027-01-01T01:01:00Z' },
+      { id:'m-p3', name:'개인회원 03', phone:'010-0000-0103', kind:'personal', status:'active', expires_at:null, note:'', created_at:'2027-01-01T01:02:00Z' },
+      { id:'m-p4', name:'개인회원 04', phone:'010-0000-0104', kind:'personal', status:'active', expires_at:null, note:'', created_at:'2027-01-01T01:03:00Z' },
+      { id:'m-l1', name:'레슨회원 01', phone:'010-0000-0201', kind:'lesson', status:'active', expires_at:null, note:'', created_at:'2027-01-01T01:04:00Z' }
+    ],
+    pricing_config: [{ id:1, personal_monthly:7000, club_base:30000, club_limit:15, club_extra:2000, academy_base:50000, academy_limit:30, academy_extra:2000, instructor_base:100000, instructor_rent_cap:100000, bank_notice:'' }],
+    payments: [
+      { id:'pay-1', month:null, target_type:'partner', target_id:'p-club', billed_amount:32000, detail:{count:16,over:1,base:30000,incl:15,extra:2000}, status:'paid', confirmed_by:'테스트 메인', confirmed_at:'2027-01-01T03:00:00Z', requested_by:'', requested_at:null, created_at:'2027-01-01T02:00:00Z' },
+      { id:'pay-2', month:null, target_type:'partner', target_id:'p-acad', billed_amount:52000, detail:{count:31,over:1,base:50000,incl:30,extra:2000}, status:'unpaid', confirmed_by:'', confirmed_at:null, requested_by:'', requested_at:null, created_at:'2027-01-01T02:00:00Z' },
+      { id:'pay-3', month:null, target_type:'partner', target_id:'p-inst', billed_amount:500000, detail:{count:6,sum_fee:1250000,rent:500000,instructor_pay:750000,inst_base:100000,inst_rent_cap:100000,fee_groups:[{fee:150000,n:2},{fee:200000,n:2},{fee:250000,n:1},{fee:300000,n:1}]}, status:'pending_confirm', confirmed_by:'', confirmed_at:null, requested_by:'이스틱 강사', requested_at:'2027-01-01T04:00:00Z', created_at:'2027-01-01T02:00:00Z' },
+      { id:'pay-4', month:null, target_type:'member', target_id:'m-p1', billed_amount:7000, detail:{kind:'personal'}, status:'paid', confirmed_by:'테스트 메인', confirmed_at:'2027-01-01T03:00:00Z', requested_by:'', requested_at:null, created_at:'2027-01-01T02:00:00Z' },
+      { id:'pay-5', month:null, target_type:'member', target_id:'m-p2', billed_amount:7000, detail:{kind:'personal'}, status:'unpaid', confirmed_by:'', confirmed_at:null, requested_by:'', requested_at:null, created_at:'2027-01-01T02:00:00Z' },
+      { id:'pay-6', month:null, target_type:'member', target_id:'m-p3', billed_amount:7000, detail:{kind:'personal'}, status:'unpaid', confirmed_by:'', confirmed_at:null, requested_by:'', requested_at:null, created_at:'2027-01-01T02:00:00Z' },
+      { id:'pay-7', month:null, target_type:'member', target_id:'m-p4', billed_amount:7000, detail:{kind:'personal'}, status:'unpaid', confirmed_by:'', confirmed_at:null, requested_by:'', requested_at:null, created_at:'2027-01-01T02:00:00Z' }
+    ],
+    score_requests: [
+      { id:'sr-1', title:'Hotel California', artist:'Eagles', youtube_url:'', requester_name:'리듬 드럼동호회', requester_type:'협력사', priority:'high', status:'waiting', note:'', created_at:'2026-12-30T01:00:00Z' },
+      { id:'sr-2', title:'(테스트) 데모 곡', artist:'', youtube_url:'', requester_name:'테스트', requester_type:'개인', priority:'normal', status:'waiting', note:'', created_at:'2026-12-31T01:00:00Z' }
+    ],
+    audit_logs: [
+      { id:'al-1', actor_name:'테스트 메인', actor_role:'owner', action:'update', target_table:'pricing_config', target_id:'1', before_json:{}, after_json:{}, created_at:'2027-01-01T02:00:00Z' },
+      { id:'al-2', actor_name:'테스트 메인', actor_role:'owner', action:'insert', target_table:'partner_members', target_id:'x', before_json:null, after_json:{name:'제자 06'}, created_at:'2027-01-01T02:05:00Z' }
+    ],
+    profiles: [
+      { id:'uid-owner', name:'테스트 메인', role:'owner', partner_id:null, active:true },
+      { id:'uid-sub', name:'테스트 서브', role:'sub_admin', partner_id:null, active:true },
+      { id:'uid-partner', name:'김하모 회장', role:'partner_admin', partner_id:'p-club', active:true },
+      { id:'uid-inst', name:'이스틱 강사', role:'instructor_admin', partner_id:'p-inst', active:true },
+      { id:'uid-member', name:'일반 회원', role:'member', partner_id:null, active:true }
+    ]
+  };
+  for (var i = 1; i <= 16; i++) DB.partner_members.push({ id:'pm-c'+i, partner_id:'p-club', name:'동호회 회원 '+i, phone_last4:'000'+i, fee:0, status:'active', note:'', created_at:'2027-01-01T01:00:00Z' });
+  DB.partner_members.push({ id:'pm-c17', partner_id:'p-club', name:'동호회 회원 17', phone_last4:'0017', fee:0, status:'paused', note:'', created_at:'2027-01-01T01:00:00Z' });
+  for (var j = 1; j <= 31; j++) DB.partner_members.push({ id:'pm-a'+j, partner_id:'p-acad', name:'학원 수강생 '+j, phone_last4:'100'+j, fee:0, status:'active', note:'', created_at:'2027-01-01T01:00:00Z' });
+  var fees = [150000,150000,200000,200000,250000,300000];
+  fees.forEach(function(f, k){ DB.partner_members.push({ id:'pm-i'+(k+1), partner_id:'p-inst', name:'제자 0'+(k+1), phone_last4:'200'+(k+1), fee:f, status:'active', note:'', created_at:'2027-01-01T01:00:00Z' }); });
+
+  var month = '2027-01';
+  DB.payments.forEach(function(p){ p.month = month; });
+
+  var state = { session: null, cb: null, rpcCalls: [] };
+  function emailOf(s){ return s && s.user ? s.user.email : ''; }
+  function profileOf(){ var e = emailOf(state.session); var uid = state.session && state.session.user ? state.session.user.id : null;
+    for (var i=0;i<DB.profiles.length;i++) if (DB.profiles[i].id === uid) return DB.profiles[i]; return null; }
+  function roleOf(){ var p = profileOf(); return p ? p.role : null; }
+  function partnerOf(){ var p = profileOf(); return p ? p.partner_id : null; }
+
+  function exec(q){
+    var t = q.name, rows = DB[t] || [];
+    var role = roleOf(), partnerId = partnerOf();
+    if (t === 'partners' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.id === partnerId; });
+    if (t === 'partner_members' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.partner_id === partnerId; });
+    if (t === 'members' && !(role === 'owner' || role === 'sub_admin')) rows = [];
+    if (t === 'payments' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.target_type === 'partner' && x.target_id === partnerId; });
+    if (t === 'pricing_config' && role !== 'owner') rows = [];
+    if (t === 'audit_logs' && role !== 'owner') rows = [];
+    if (t === 'profiles') rows = rows.filter(function(x){ return x.id === (state.session && state.session.user ? state.session.user.id : null) || role === 'owner'; });
+
+    if (q.op === 'select') {
+      rows = rows.filter(function(r){ return q.filters.every(function(f){ return r[f[0]] === f[1]; }); });
+      if (q.orderBy) rows = rows.slice().sort(function(a,b){ var c = String(a[q.orderBy]||'').localeCompare(String(b[q.orderBy]||'')); return q.asc ? c : -c; });
+      if (q.limitN) rows = rows.slice(0, q.limitN);
+      if (q.single) return { data: rows[0] || null, error: null };
+      return { data: JSON.parse(JSON.stringify(rows)), error: null };
+    }
+    if (q.op === 'update') {
+      var n = 0;
+      rows.forEach(function(r){ if (q.filters.every(function(f){ return r[f[0]] === f[1]; })) { Object.assign(r, q.payload); n++; } });
+      return { data: null, error: null };
+    }
+    if (q.op === 'insert') {
+      var arr = Array.isArray(q.payload) ? q.payload : [q.payload];
+      arr.forEach(function(x){ var row = Object.assign({ id: 'new-'+Math.random().toString(36).slice(2) }, x); (DB[t] = DB[t] || []).push(row); });
+      return { data: null, error: null };
+    }
+    if (q.op === 'delete') {
+      DB[t] = (DB[t] || []).filter(function(r){ return !q.filters.every(function(f){ return r[f[0]] === f[1]; }); });
+      return { data: null, error: null };
+    }
+    return { data: null, error: null };
+  }
+
+  function from(name){
+    var q = { name:name, op:'select', filters:[], orderBy:null, asc:true, limitN:null, payload:null, single:false };
+    var api = {
+      select: function(){ return api; },
+      eq: function(col, val){ q.filters.push([col, val]); return api; },
+      order: function(col, opt){ q.orderBy = col; q.asc = !!(opt && opt.ascending); return api; },
+      limit: function(n){ q.limitN = n; return api; },
+      maybeSingle: function(){ q.single = true; return api; },
+      update: function(p){ q.op = 'update'; q.payload = p; return api; },
+      insert: function(p){ q.op = 'insert'; q.payload = p; return api; },
+      delete: function(){ q.op = 'delete'; return api; },
+      then: function(res, rej){ setTimeout(function(){ try { res(exec(q)); } catch(e){ rej(e); } }, 0); }
+    };
+    return api;
+  }
+
+  var AUTH = {
+    getSession: function(){ return Promise.resolve({ data: { session: state.session } }); },
+    signInWithPassword: function(cred){
+      if (cred.password !== 'pass1234') return Promise.resolve({ data: null, error: { message: 'Invalid login credentials' } });
+      var ids = { 'owner@test.kr':'uid-owner', 'sub@test.kr':'uid-sub', 'partner@test.kr':'uid-partner', 'inst@test.kr':'uid-inst', 'member@test.kr':'uid-member' };
+      var uid = ids[cred.email];
+      if (!uid) return Promise.resolve({ data: null, error: { message: 'Invalid login credentials' } });
+      state.session = { user: { id: uid, email: cred.email } };
+      return Promise.resolve({ data: { session: state.session }, error: null });
+    },
+    signOut: function(){ state.session = null; setTimeout(function(){ if (state.cb) state.cb('SIGNED_OUT', null); }, 0); return Promise.resolve({ error: null }); },
+    onAuthStateChange: function(cb){ state.cb = cb; }
+  };
+
+  window.supabase = {
+    createClient: function(url, key){
+      if (!/^https:\/\//.test(url) || !key) throw new Error('bad supabase config');
+      return {
+        from: from,
+        auth: AUTH,
+        rpc: function(name, args){ state.rpcCalls.push([name, args]); return Promise.resolve({ data: null, error: null }); }
+      };
+    }
+  };
+  window.__stubState = state;
+})();
+"""
+
+results = []
+def rec(scn, step, ok, detail=''):
+    results.append({'scenario': scn, 'step': step, 'pass': bool(ok), 'detail': str(detail)[:600]})
+    print(('PASS ' if ok else 'FAIL ') + f'[{scn}] {step}' + (f' — {str(detail)[:300]}' if detail else ''), flush=True)
+
+errors = []
+with sync_playwright() as p:
+    b = p.chromium.launch(env={**os.environ, 'LD_LIBRARY_PATH': '/workspace/.cache/sysroot/usr/lib/x86_64-linux-gnu'})
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='ko-KR')
+    pg = ctx.new_page()
+    pg.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
+    pg.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
+    pg.route('**/cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUB))
+    pg.route('**unpkg.com/**', lambda r: r.abort())
+
+    URL = f'http://127.0.0.1:{PORT}/index.html'
+    pg.goto(URL, wait_until='load')
+    pg.evaluate("() => { localStorage.clear(); localStorage.setItem('jdrum_admin_supa', JSON.stringify({ url:'https://stub.supabase.co', anonKey:'sb_publishable_stub' })); }")
+    pg.reload(wait_until='load')
+    pg.wait_for_timeout(400)
+
+    # 로그인 화면
+    rec('S1-로그인화면', '이메일·비밀번호 로그인 폼 표시', pg.locator('#f-email').count() == 1 and pg.locator('#f-pass').count() == 1 and '이메일과 비밀번호로 로그인' in pg.inner_text('body'))
+    rec('S1-로그인화면', '연결된 Supabase URL 표시', 'stub.supabase.co' in pg.inner_text('body'))
+    # 잘못된 비밀번호
+    pg.fill('#f-email', 'owner@test.kr'); pg.fill('#f-pass', 'wrong')
+    pg.click('form[data-form="login"] button[type="submit"]')
+    pg.wait_for_timeout(300)
+    rec('S1-로그인화면', '잘못된 비밀번호 오류 메시지', '맞지 않습니다' in pg.inner_text('#loginErr'), pg.inner_text('#loginErr'))
+
+    def login(email):
+        pg.fill('#f-email', email); pg.fill('#f-pass', 'pass1234')
+        pg.click('form[data-form="login"] button[type="submit"]')
+        pg.wait_for_timeout(500)
+
+    def logout():
+        pg.click('[data-act="logout"]')
+        pg.wait_for_timeout(400)
+
+    # owner
+    login('owner@test.kr')
+    rec('S2-owner', 'owner 로그인 → 요약 612,000원', '(데모)' not in pg.inner_text('body') and '612,000' in pg.inner_text('#summaryTotal'))
+    rec('S2-owner', '헤더에 이메일·로그아웃', 'owner@test.kr' in pg.inner_text('header') and pg.locator('[data-act="logout"]').count() == 1)
+    tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
+    rec('S2-owner', 'owner 5탭', tabs == ['summary', 'partners', 'members', 'requests', 'settings'], tabs)
+    rec('S2-owner', '입금 완료 39,000원 / 미입금 573,000원', '39,000' in pg.inner_text('#summaryPaid') and '573,000' in pg.inner_text('#summaryUnpaid'), [pg.inner_text('#summaryPaid'), pg.inner_text('#summaryUnpaid')])
+    pg.click('button.tab[data-tab="partners"]'); pg.wait_for_timeout(200)
+    pg.click('.pcard[data-id="p-inst"]'); pg.wait_for_timeout(200)
+    dt = pg.inner_text('#main')
+    rec('S2-owner', '제휴 강사 상세 정산 500,000/750,000', '500,000원' in dt and '750,000원' in dt and 'JDrum 악보 이용료는 임대료에 무료 포함' in dt)
+    pg.click('button.back'); pg.wait_for_timeout(150)
+    pg.click('button.tab[data-tab="settings"]'); pg.wait_for_timeout(200)
+    st = pg.inner_text('#main')
+    rec('S2-owner', '설정: 요금 기준·감사 로그 2건·실시간 예시', pg.input_value('#r-inst-base') == '100000' and '최근 2건' in st and '요금 기준을 수정했습니다' in st and '50,000원' in pg.inner_text('#exWrap'))
+    rec('S2-owner', 'jd_sync_payments RPC 호출됨', pg.evaluate("() => window.__stubState.rpcCalls.length > 0 && window.__stubState.rpcCalls[0][0] === 'jd_sync_payments'"), pg.evaluate("() => window.__stubState.rpcCalls"))
+    logout()
+    rec('S2-owner', '로그아웃 → 로그인 화면', pg.locator('#f-email').count() == 1)
+
+    # sub_admin
+    login('sub@test.kr')
+    tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
+    rec('S3-서브', 'sub_admin 3탭(요약·설정 없음)', tabs == ['partners', 'members', 'requests'], tabs)
+    rec('S3-서브', '요약 카드 없음', pg.locator('#summaryHero').count() == 0)
+    pt = pg.inner_text('#main')
+    rec('S3-서브', '협력사 목록 금액 미노출', re.search(r'[\d,]+\s*원', pt) is None and '입금' not in pt, pt[:120].replace('\n', ' | '))
+    pg.click('button.tab[data-tab="members"]'); pg.wait_for_timeout(200)
+    rec('S3-서브', '개인회원 미입금 → 입금 확인 요청 버튼 · 확정 버튼 없음', pg.locator('[data-op="request"]').count() == 3 and pg.locator('[data-op="confirm"]').count() == 0)
+    pg.locator('.mrow[data-mem="m-p2"] [data-op="request"]').click(); pg.wait_for_timeout(350)
+    rec('S3-서브', '입금 확인 요청 후 상태 갱신(확인 요청)', '확인 요청' in pg.locator('.mrow[data-mem="m-p2"]').inner_text(), pg.locator('.mrow[data-mem="m-p2"]').inner_text().replace('\n', ' | '))
+    logout()
+
+    # partner_admin
+    login('partner@test.kr')
+    tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
+    rec('S4-협력사', 'partner_admin 3탭', tabs == ['our', 'bill', 'requests'], tabs)
+    t = pg.inner_text('body')
+    rec('S4-협력사', '자기 곳만(타사 미노출)', '리듬 드럼동호회' in t and '스틱 음악학원' not in t and '원스틱 드럼레슨' not in t)
+    rec('S4-협력사', '우리 회원 17명 · 32,000원 입금 완료', pg.locator('.mrow[data-act="edit-pmember"]').count() == 17 and '32,000원' in pg.inner_text('#main') and '입금 완료' in pg.inner_text('#main'))
+    pg.click('button.tab[data-tab="bill"]'); pg.wait_for_timeout(200)
+    bt = pg.inner_text('#main')
+    rec('S4-협력사', '이번 달 청구 32,000원(기본 30,000 + 초과 1명×2,000)', '32,000원' in bt and '30,000원' in bt and '2,000원' in bt, bt[:180].replace('\n', ' | '))
+    logout()
+
+    # instructor_admin
+    login('inst@test.kr')
+    tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
+    rec('S5-제휴강사', 'instructor_admin 3탭', tabs == ['our', 'bill', 'requests'], tabs)
+    t = pg.inner_text('body')
+    rec('S5-제휴강사', '자기 제자 6명·타사/요금 미노출', pg.locator('.mrow[data-act="edit-pmember"]').count() == 6 and '제자 06' in t and '리듬 드럼동호회' not in t and '요금 기준' not in t)
+    rec('S5-제휴강사', '제자별 분배 문구(15만→임대 50,000/강사 100,000)', '임대 50,000원 / 강사 100,000원' in pg.inner_text('#main'))
+    pg.click('button.tab[data-tab="bill"]'); pg.wait_for_timeout(200)
+    bt = pg.inner_text('#main')
+    rec('S5-제휴강사', '이번 달 정산 500,000원·강사료 750,000원·무료 포함 배지', '500,000원' in bt and '750,000원' in bt and 'JDrum 악보 이용료는 임대료에 무료 포함' in bt and '확인 요청' in bt, bt[:200].replace('\n', ' | '))
+    rec('S5-제휴강사', '제자별 정산 참고 6명', pg.locator('#instMembersCard .mrow').count() == 6)
+    pg.click('button.tab[data-tab="our"]'); pg.wait_for_timeout(200)
+    pg.click('[data-act="add-pmember"]'); pg.wait_for_timeout(150)
+    pg.click('.quickfees button[data-fee="250000"]'); pg.wait_for_timeout(80)
+    pv = pg.inner_text('#feePreview')
+    rec('S5-제휴강사', '제자 추가 미리보기 25만 → 임대 100,000원·강사료 150,000원', '임대료 100,000원' in pv and '강사료 150,000원' in pv, pv[:80])
+    pg.click('.sheet [data-act="close-sheet"]'); pg.wait_for_timeout(100)
+    logout()
+
+    # 권한 없는 계정
+    login('member@test.kr')
+    rec('S6-권한없음', '관리자 권한 없음 안내', '관리자 권한이 없습니다' in pg.inner_text('body') and 'member@test.kr' in pg.inner_text('body'))
+    pg.click('[data-act="logout"]'); pg.wait_for_timeout(300)
+    rec('S6-권한없음', '로그아웃 → 로그인 화면', pg.locator('#f-email').count() == 1)
+
+    rec('S7-콘솔', '콘솔 에러 0 · pageerror 0', len(errors) == 0, errors)
+    b.close()
+
+fails = [r for r in results if not r['pass']]
+print(f"\n=== TOTAL {len(results)} · PASS {len(results)-len(fails)} · FAIL {len(fails)} ===")
+if fails:
+    for f in fails: print('FAILED:', f['scenario'], f['step'], f['detail'])
+(ROOT / 'qa' / 'qa_supabase_stub_results.json').write_text(json.dumps({'total': len(results), 'fail': len(fails), 'results': results}, ensure_ascii=False, indent=2), encoding='utf-8')
+sys.exit(1 if fails else 0)

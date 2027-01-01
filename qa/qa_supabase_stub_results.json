@@ -1,0 +1,180 @@
+{
+  "total": 29,
+  "fail": 0,
+  "results": [
+    {
+      "scenario": "S1-로그인화면",
+      "step": "이메일·비밀번호 로그인 폼 표시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S1-로그인화면",
+      "step": "연결된 Supabase URL 표시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S1-로그인화면",
+      "step": "잘못된 비밀번호 오류 메시지",
+      "pass": true,
+      "detail": "이메일 또는 비밀번호가 맞지 않습니다."
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "owner 로그인 → 요약 612,000원",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "헤더에 이메일·로그아웃",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "owner 5탭",
+      "pass": true,
+      "detail": "['summary', 'partners', 'members', 'requests', 'settings']"
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "입금 완료 39,000원 / 미입금 573,000원",
+      "pass": true,
+      "detail": "['39,000원', '573,000원']"
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "제휴 강사 상세 정산 500,000/750,000",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "설정: 요금 기준·감사 로그 2건·실시간 예시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "jd_sync_payments RPC 호출됨",
+      "pass": true,
+      "detail": "[['jd_sync_payments', {'p_month': '2027-01'}]]"
+    },
+    {
+      "scenario": "S2-owner",
+      "step": "로그아웃 → 로그인 화면",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S3-서브",
+      "step": "sub_admin 3탭(요약·설정 없음)",
+      "pass": true,
+      "detail": "['partners', 'members', 'requests']"
+    },
+    {
+      "scenario": "S3-서브",
+      "step": "요약 카드 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S3-서브",
+      "step": "협력사 목록 금액 미노출",
+      "pass": true,
+      "detail": "협력사 |  | 동호회 · 학원 · 제휴 강사 |  | 전체 | 동호회 | 학원 | 제휴 강사 | 동호회 | 리듬 드럼동호회 | 회장 김하모 · 청구 인원 16명 | 회원 관리 | › | 학원 | 스틱 음악학원 | 원장 박원장 · 청구 인원 31명 | 회원 관리 | › | 제휴 "
+    },
+    {
+      "scenario": "S3-서브",
+      "step": "개인회원 미입금 → 입금 확인 요청 버튼 · 확정 버튼 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S3-서브",
+      "step": "입금 확인 요청 후 상태 갱신(확인 요청)",
+      "pass": true,
+      "detail": "개인회원 02 | 활동 | 010-0000-0102 | 확인 요청"
+    },
+    {
+      "scenario": "S4-협력사",
+      "step": "partner_admin 3탭",
+      "pass": true,
+      "detail": "['our', 'bill', 'requests']"
+    },
+    {
+      "scenario": "S4-협력사",
+      "step": "자기 곳만(타사 미노출)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S4-협력사",
+      "step": "우리 회원 17명 · 32,000원 입금 완료",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S4-협력사",
+      "step": "이번 달 청구 32,000원(기본 30,000 + 초과 1명×2,000)",
+      "pass": true,
+      "detail": "이번 달 청구 |  | 2027년 1월 · 리듬 드럼동호회 |  | 이번 달 청구액 | 2027년 1월 | 청구 인원 | 16명 (기준 15명 포함) | 기본 요금 | 30,000원 | 초과 요금 | 1명 × 2,000원 | 이번 달 청구액 | 32,000원 | 입금 완료 | 01-01 12:00 확정 |  | JDrum 연습실 · 관리자·협력사 전용"
+    },
+    {
+      "scenario": "S5-제휴강사",
+      "step": "instructor_admin 3탭",
+      "pass": true,
+      "detail": "['our', 'bill', 'requests']"
+    },
+    {
+      "scenario": "S5-제휴강사",
+      "step": "자기 제자 6명·타사/요금 미노출",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S5-제휴강사",
+      "step": "제자별 분배 문구(15만→임대 50,000/강사 100,000)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S5-제휴강사",
+      "step": "이번 달 정산 500,000원·강사료 750,000원·무료 포함 배지",
+      "pass": true,
+      "detail": "이번 달 정산 |  | 2027년 1월 · 원스틱 드럼레슨 |  | 이번 달 정산 | 2027년 1월 | 제자 | 6명 · 월 회원비 합계 1,250,000원 | 연습실 임대료 (청구액) | 500,000원 | 강사료 정산 | 750,000원 | 회원비 구성 | 150,000원 × 2명 · 200,000원 × 2명 · 250,000원 × 1명 · 300,000원 × 1명 | JDrum 악보 이용료는 임대료"
+    },
+    {
+      "scenario": "S5-제휴강사",
+      "step": "제자별 정산 참고 6명",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S5-제휴강사",
+      "step": "제자 추가 미리보기 25만 → 임대 100,000원·강사료 150,000원",
+      "pass": true,
+      "detail": "1명 기준 · 연습실 임대료 100,000원 · 강사료 150,000원\n강사료 고정액 100,000원 · 임대료 상한 100,000원 · JDr"
+    },
+    {
+      "scenario": "S6-권한없음",
+      "step": "관리자 권한 없음 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S6-권한없음",
+      "step": "로그아웃 → 로그인 화면",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S7-콘솔",
+      "step": "콘솔 에러 0 · pageerror 0",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}
