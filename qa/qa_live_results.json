@@ -1,0 +1,87 @@
+{
+  "url": "https://gmaijjo-spec.github.io/JDrum-admin/",
+  "total": 16,
+  "fail": 0,
+  "results": [
+    {
+      "step": "라이브 HTTP 200",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "step": "제목",
+      "pass": true,
+      "detail": "JDrum 관리자 · 협력사"
+    },
+    {
+      "step": "(데모) 배지 표시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "기본 권한 배지 메인",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "메인 관리자 5탭",
+      "pass": true,
+      "detail": "['summary', 'partners', 'members', 'requests', 'settings']"
+    },
+    {
+      "step": "요약 예상 매출 612,000원",
+      "pass": true,
+      "detail": "612,000원"
+    },
+    {
+      "step": "서브: 3탭(요약·설정 숨김)",
+      "pass": true,
+      "detail": "['partners', 'members', 'requests']"
+    },
+    {
+      "step": "서브: 금액 미노출",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "협력사: 자기 곳만",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "협력사: 청구 32,000원·입금 완료",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "제휴 강사: 우리 제자 6명·타사 숨김",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "제휴 강사: 이번 달 정산 500,000원·강사료 750,000원",
+      "pass": true,
+      "detail": "이번 달 정산 |  | 2027년 1월 · 원스틱 드럼레슨 |  | 이번 달 정산 | 2027년 1월 | 제자 | 6명 · 월 회원비 합계 1,250,000원 | 연습실 임대료 (청구액) | 500,000원 | 강사료 정산 | 750,000원 | 회원비 구성"
+    },
+    {
+      "step": "제휴 강사: 악보 이용료 임대료에 무료 포함 배지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "제휴 강사: 회원비 구성 150,000×2 … 300,000×1",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "제휴 강사: 정산 공식 15/20/25/30만 미리보기 PASS",
+      "pass": true,
+      "detail": "{'150000': '1명 기준 · 연습실 임대료 50,000원 · 강사료 100,000원', '200000': '1명 기준 · 연습실 임대료 100,000원 · 강사료 100,000원', '250000': '1명 기준 · 연습실 임대료 100,000원 · 강사료 150,000원', '300000': '1명 기준 · 연습실 임대료 100,000원 · 강사료 200,000원'}"
+    },
+    {
+      "step": "콘솔 에러 0",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}

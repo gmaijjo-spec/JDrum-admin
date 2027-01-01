@@ -24,28 +24,28 @@ JDrum 연습실의 **관리자(메인·서브)** 와 **협력사 회장님·제�
 
 ## 2. 무료 배포 (GitHub Pages)
 
-이 저장소는 **`main` 브랜치 루트** 그대로 GitHub Pages로 배포됩니다. 빌드 과정이 없습니다.
+- 라이브: **https://gmaijjo-spec.github.io/JDrum-admin/**
+- 저장소: **https://github.com/gmaijjo-spec/JDrum-admin** (public)
+- 빌드 과정이 없습니다. 정적 파일을 그대로 서빙합니다.
 
-최초 1회 설정:
+브랜치 구성:
+
+| 브랜치 | 용도 |
+| --- | --- |
+| `main` | 원본 소스 (기준) |
+| `gh-pages` | GitHub Pages 배포 브랜치 — `main`과 같은 내용을 유지하면 자동 배포됩니다 |
+
+수정 후 배포:
 
 ```bash
-# 1) 저장소 만들기 (public)
-gh repo create gmaijjo-spec/JDrum-admin --public --description "JDrum 관리자·협력사 별도 웹앱"
-
-# 2) 파일 올리기
-git init -b main
-git add -A
-git commit -m "JDrum 관리자·협력사 웹앱 v1.0"
-git remote add origin https://github.com/gmaijjo-spec/JDrum-admin.git
-git push -u origin main
-
-# 3) GitHub Pages(main 루트) 켜기
-gh api -X POST repos/gmaijjo-spec/JDrum-admin/pages \
-  -f "source[branch]=main" -f "source[path]=/"
+git add -A && git commit -m "..."
+git push origin main
+git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라보는 경우
 ```
 
+- 저장소 **Settings → Pages → Build and deployment** 에서 Source를 `Deploy from a branch` → `main` / `/ (root)` 로 바꾸면 `gh-pages` 동기화 없이 `main` 푸시만으로 배포됩니다.
+- 처음 Pages를 켜는 방법: `gh-pages` 브랜치를 푸시하거나, Settings → Pages에서 원하는 브랜치를 선택합니다.
 - 배포 후 1~2분 내 `https://gmaijjo-spec.github.io/JDrum-admin/` 이 열립니다.
-- 이후 수정은 `main`에 push만 하면 자동 반영됩니다.
 
 ---
 
@@ -142,8 +142,9 @@ gh api -X POST repos/gmaijjo-spec/JDrum-admin/pages \
 │   └── schema.sql          # 8개 테이블 + RLS + 감사 로그 트리거 + 정산 공식 함수
 ├── screenshots/            # owner_summary.png · instructor_view.png · sub_admin_view.png
 └── qa/
-    ├── qa_admin.py         # Playwright 390px 모바일 자동 검증 (138개 항목)
-    └── qa_results.json     # 최근 검증 결과
+    ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (138항목 → qa_results.json)
+    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태) 스텁 검증 29항목
+    └── qa_live.py               # 라이브 GitHub Pages 최종 검증 16항목
 ```
 
 ---
