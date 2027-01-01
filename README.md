@@ -157,6 +157,7 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
     ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (데모 모드)
     ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·DB 미초기화·데모 전환) 스텁 검증
     └── qa_live.py               # 라이브 GitHub Pages 로그인 화면·데모 전환 실전 검증
+    └── qa_live_demo.py          # 라이브 ?demo=1 바로가기·4역할 전환·배너 복귀 실전 검증
 ```
 
 ---

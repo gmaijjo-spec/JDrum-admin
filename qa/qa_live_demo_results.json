@@ -1,0 +1,106 @@
+{
+  "url": "https://gmaijjo-spec.github.io/JDrum-admin/?demo=1",
+  "tested_at": "2027-01-02T01:24:44+09:00",
+  "http_status": {
+    "demo1": 200,
+    "demo0": 200,
+    "base": null
+  },
+  "total": 18,
+  "pass": 18,
+  "fail": 0,
+  "js_errors": [],
+  "screenshot": "/workspace/work/jdrum-admin-web/live_demo_shortcut.png",
+  "results": [
+    {
+      "step": "?demo=1 라이브 HTTP 200",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "step": "제목",
+      "pass": true,
+      "detail": "JDrum 관리자 · 협력사"
+    },
+    {
+      "step": "?demo=1 → 즉시 체험(데모) 모드 ((데모) 배지·요약 612,000원)",
+      "pass": true,
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 4"
+    },
+    {
+      "step": "데모 상단 배너 + 실제 로그인 모드로 돌아가기 버튼",
+      "pass": true,
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요\n실제 로그인 모드로 돌아가기"
+    },
+    {
+      "step": "주소 정리(?demo 제거) + jdrum_admin_demo_force=1",
+      "pass": true,
+      "detail": "('https://gmaijjo-spec.github.io/JDrum-admin/', '1')"
+    },
+    {
+      "step": "메인 관리자 5탭",
+      "pass": true,
+      "detail": "['summary', 'partners', 'members', 'requests', 'settings']"
+    },
+    {
+      "step": "실전 DB 무접촉: Supabase CDN·REST 요청 0회",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "step": "스크린샷 live_demo_shortcut.png 저장",
+      "pass": true,
+      "detail": "142862"
+    },
+    {
+      "step": "역할 선택 시트 4개 옵션",
+      "pass": true,
+      "detail": "4"
+    },
+    {
+      "step": "서브 관리자 전환 (3탭 · 요약/설정 없음)",
+      "pass": true,
+      "detail": "['partners', 'members', 'requests']"
+    },
+    {
+      "step": "협력사 회장님 전환 (자기 곳만)",
+      "pass": true,
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 협력사 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 리듬 드럼동호회 | 동호회 |  | 회장 김하모 · 010-0000-0001 | "
+    },
+    {
+      "step": "제휴 강사 전환 (이번 달 정산 500,000 / 강사료 750,000)",
+      "pass": true,
+      "detail": "이번 달 정산 |  | 2027년 1월 · 원스틱 드럼레슨 |  | 이번 달 정산 | 2027년 1월 | 제자 | 6명 · 월 회원비 합계 1,250,000원 | 연습실 임대료 (청구액) | 500,000원 | 강사료 정산 | 750,000원 | 회원비 구성 | 150,000원 × 2명 · 200,000원 × 2명 · 250,000"
+    },
+    {
+      "step": "메인 관리자로 복귀 (요약 612,000원)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "배너 [실제 로그인 모드로 돌아가기] → 실전 로그인 화면 복귀",
+      "pass": true,
+      "detail": "JD | JDrum 관리자 |  | 이메일과 비밀번호로 로그인하세요. |  | 이메일 | 비밀번호 |  | 로그인 |  | 연결된 Supabase: https://nsmyphrgrxmpgsedvwvm.supabase.co |  | 체험(데모) 모드로 둘러보기 (로그인 없이)"
+    },
+    {
+      "step": "복귀 주소에 ?demo 없음",
+      "pass": true,
+      "detail": "https://gmaijjo-spec.github.io/JDrum-admin/"
+    },
+    {
+      "step": "?demo=0 → 실전 로그인 화면 유지",
+      "pass": true,
+      "detail": "(200, 'https://gmaijjo-spec.github.io/JDrum-admin/')"
+    },
+    {
+      "step": "?demo=1 재방문 → 다시 데모 즉시 진입",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "콘솔 JS 치명 오류 0 (pageerror 0 · JS console error 0)",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}
