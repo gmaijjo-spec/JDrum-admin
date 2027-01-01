@@ -73,7 +73,7 @@ STUB = r"""
   var month = '2027-01';
   DB.payments.forEach(function(p){ p.month = month; });
 
-  var state = { session: null, cb: null, rpcCalls: [], failMode: (function(){ try { return localStorage.getItem('__stub_failMode'); } catch(e) { return null; } })() };
+  var state = { session: null, cb: null, rpcCalls: [], created: 0, failMode: (function(){ try { return localStorage.getItem('__stub_failMode'); } catch(e) { return null; } })() };
   function emailOf(s){ return s && s.user ? s.user.email : ''; }
   function profileOf(){ var e = emailOf(state.session); var uid = state.session && state.session.user ? state.session.user.id : null;
     for (var i=0;i<DB.profiles.length;i++) if (DB.profiles[i].id === uid) return DB.profiles[i]; return null; }
@@ -148,6 +148,7 @@ STUB = r"""
 
   window.supabase = {
     createClient: function(url, key){
+      state.created++;
       if (!/^https:\/\//.test(url) || !key) throw new Error('bad supabase config');
       return {
         from: from,
@@ -166,12 +167,14 @@ def rec(scn, step, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + f'[{scn}] {step}' + (f' — {str(detail)[:300]}' if detail else ''), flush=True)
 
 errors = []
+reqs = []
 with sync_playwright() as p:
     b = p.chromium.launch(env={**os.environ, 'LD_LIBRARY_PATH': '/workspace/.cache/sysroot/usr/lib/x86_64-linux-gnu'})
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='ko-KR')
     pg = ctx.new_page()
     pg.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
     pg.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
+    pg.on('request', lambda r: reqs.append(r.url))
     pg.route('**/cdn.jsdelivr.net/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUB))
     pg.route('**unpkg.com/**', lambda r: r.abort())
 
@@ -302,6 +305,41 @@ with sync_playwright() as p:
     pg.evaluate("() => { localStorage.setItem('jdrum_admin_supa', JSON.stringify({ url:'https://stub.supabase.co', anonKey:'sb_publishable_stub' })); }")
     pg.click('[data-act="exit-demo"]'); pg.wait_for_timeout(700)
     rec('S8-데모전환', '돌아가기 → 스텁 로그인 화면 복귀', pg.locator('#f-email').count() == 1 and 'stub.supabase.co' in pg.inner_text('body') and pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force') === null"), pg.inner_text('body')[:140].replace('\n', ' | '))
+
+    # ── S9: ?demo=1 바로가기 — 실전 연결·로그인 흔적이 있어도 DB 무접촉 데모 즉시 진입, ?demo=0·배너 버튼으로 복귀 ──
+    # 사전 상태: 스텁 실전 로그인 + 로컬 연결 설정(LocalStorage) + 세션 토큰 흔적
+    pg.goto(URL, wait_until='load'); pg.wait_for_timeout(300)
+    pg.evaluate("() => { localStorage.setItem('jdrum_admin_supa', JSON.stringify({ url:'https://stub.supabase.co', anonKey:'sb_publishable_stub' })); localStorage.setItem('sb-stub-auth-token', '{\"access_token\":\"sentinel\"}'); }")
+    pg.reload(wait_until='load'); pg.wait_for_timeout(400)
+    login('owner@test.kr')
+    rec('S9-데모바로가기', '사전 상태: 스텁 실전 로그인(요약 612,000원 · 배너 없음)', '612,000' in pg.inner_text('#summaryTotal') and pg.locator('#demoBar').count() == 0 and '(데모)' not in pg.inner_text('header'), pg.inner_text('header')[:120])
+    reqs.clear()
+    pg.goto(URL + '?demo=1', wait_until='load'); pg.wait_for_timeout(450)
+    t = pg.inner_text('body')
+    rec('S9-데모바로가기', '?demo=1 → 로그인 없이 즉시 데모((데모) 배지·요약 612,000원)', '(데모)' in pg.inner_text('header') and '체험(데모) 모드' in t and '612,000' in pg.inner_text('#summaryTotal'), t[:180].replace('\n', ' | '))
+    rec('S9-데모바로가기', '데모 상단 배너 + 실제 로그인 모드로 돌아가기 버튼', pg.locator('#demoBar').count() == 1 and '실제 로그인 모드로 돌아가기' in pg.inner_text('#demoBar') and pg.locator('#demoBar [data-act="exit-demo-top"]').count() == 1, pg.inner_text('#demoBar') if pg.locator('#demoBar').count() else '')
+    rec('S9-데모바로가기', '주소 정리(?demo 제거) + jdrum_admin_demo_force=1 저장', pg.url == URL and pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force') === '1'"), (pg.url, pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force')")))
+    net = [u for u in reqs if 'jsdelivr' in u or 'unpkg' in u or 'supabase' in u]
+    rec('S9-데모바로가기', '실전 DB 무접촉: Supabase CDN·REST 요청 0 · createClient 0회', len(net) == 0 and pg.evaluate("() => typeof window.supabase === 'undefined' && typeof window.__stubState === 'undefined'"), net)
+    rec('S9-데모바로가기', '기존 저장 연결·세션 키는 지우지 않고 그대로 보존', pg.evaluate("() => !!localStorage.getItem('jdrum_admin_supa') && localStorage.getItem('sb-stub-auth-token') === '{\"access_token\":\"sentinel\"}'"))
+    # 4개 역할 전환
+    role_ok = []
+    for r, label, tabs_exp in [('sub_admin', '서브', ['partners', 'members', 'requests']), ('partner_admin', '협력사', ['our', 'bill', 'requests']), ('instructor_admin', '제휴 강사', ['our', 'bill', 'requests']), ('owner', '메인', ['summary', 'partners', 'members', 'requests', 'settings'])]:
+        pg.click('.role-btn'); pg.wait_for_timeout(120)
+        if r == 'sub_admin': opt_count = pg.locator('.roleopt').count()
+        pg.click(f'.roleopt[data-role="{r}"]'); pg.wait_for_timeout(200)
+        tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
+        role_ok.append(label in pg.inner_text('.role-btn') and tabs == tabs_exp and '(데모)' in pg.inner_text('header') and '요약' not in pg.inner_text('header'))
+    rec('S9-데모바로가기', '데모에서 4역할(메인·서브·협력사 회장·제휴 강사) 원탭 전환', all(role_ok), role_ok)
+    rec('S9-데모바로가기', '역할 선택 시트에 4개 역할 옵션', pg.locator('.roleopt').count() == 0 and opt_count == 4, opt_count)
+    # ?demo=0 → 실전(스텁 로그인) 복귀
+    pg.goto(URL + '?demo=0', wait_until='load'); pg.wait_for_timeout(450)
+    rec('S9-데모바로가기', '?demo=0 → 실전 로그인 화면 복귀 · 배너·데모 배지 없음', pg.locator('#f-email').count() == 1 and pg.locator('#demoBar, .demo-pill').count() == 0 and '이메일과 비밀번호로 로그인' in pg.inner_text('body') and pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force') === null") and pg.url == URL, pg.inner_text('body')[:140].replace('\n', ' | '))
+    # ?demo=1 다시 → 상단 배너 버튼으로 복귀
+    pg.goto(URL + '?demo=1', wait_until='load'); pg.wait_for_timeout(450)
+    rec('S9-데모바로가기', '?demo=1 재진입 → 데모 배지·배너', pg.locator('#demoBar').count() == 1 and '(데모)' in pg.inner_text('header'))
+    pg.click('#demoBar [data-act="exit-demo-top"]'); pg.wait_for_timeout(700)
+    rec('S9-데모바로가기', '배너 버튼 → 실전 로그인 화면 복귀(데모 표시 제거)', pg.locator('#f-email').count() == 1 and pg.locator('#demoBar').count() == 0 and pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force') === null") and 'stub.supabase.co' in pg.inner_text('body'), pg.inner_text('body')[:140].replace('\n', ' | '))
 
     rec('S9-콘솔', '콘솔 에러 0 · pageerror 0', len(errors) == 0, errors)
     b.close()

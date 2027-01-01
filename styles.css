@@ -58,6 +58,18 @@ input,textarea,select{font:inherit; color:inherit}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--key); outline-offset:2px}
 
+/* ── 데모 상단 배너 (?demo=1 바로가기 등) ── */
+.demo-bar{background:#FEF3C7; color:#92400E; border-bottom:1px solid rgba(146,64,14,.18)}
+.demo-bar-in{max-width:640px; margin:0 auto; padding:6px 16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 10px}
+.demo-bar-t{font-size:12.5px; font-weight:600; line-height:1.35; min-width:0}
+.demo-bar-t b{font-weight:800}
+.demo-exit{min-height:44px; padding:0 12px; border:1px solid rgba(146,64,14,.45); border-radius:999px; background:#FFFFFF; color:#92400E; font-size:12.5px; font-weight:800; letter-spacing:-.01em; white-space:nowrap}
+.demo-exit:active{transform:scale(.97)}
+@media (prefers-color-scheme: dark){
+  .demo-bar{background:rgba(245,158,11,.18); color:#FCD34D; border-bottom-color:rgba(252,211,77,.22)}
+  .demo-exit{background:rgba(255,255,255,.06); color:#FCD34D; border-color:rgba(252,211,77,.5)}
+}
+
 /* ── 상단 헤더 ── */
 .hd{position:sticky; top:0; z-index:40; background:var(--ground); border-bottom:1px solid var(--line)}
 .hd-in{max-width:640px; margin:0 auto; padding:calc(10px + env(safe-area-inset-top, 0px)) 16px 9px; display:flex; align-items:center; justify-content:space-between; gap:10px}

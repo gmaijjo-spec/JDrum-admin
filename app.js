@@ -10,6 +10,34 @@
 
   /* ═════════════════════════ 상수 ═════════════════════════ */
   var LS = { DEMO: 'jdrum_admin_demo_v1', ROLE: 'jdrum_admin_role', SUPA: 'jdrum_admin_supa', FORCE_DEMO: 'jdrum_admin_demo_force' };
+  /* 체험(데모) 바로가기 주소의 ?demo= 값 — 1: 데모 강제 진입 · 0: 실전(로그인) 모드 복귀 */
+  function readDemoQuery() {
+    try {
+      var q = new URLSearchParams(window.location.search || '');
+      if (!q.has('demo')) return null;
+      var v = String(q.get('demo') || '').toLowerCase();
+      if (v === '1' || v === 'true' || v === 'on' || v === 'yes') return '1';
+      if (v === '0' || v === 'false' || v === 'off' || v === 'no') return '0';
+    } catch (e) {}
+    return null;
+  }
+  function stripDemoQuery() {
+    try {
+      var q = new URLSearchParams(window.location.search || '');
+      if (!q.has('demo')) return;
+      q.delete('demo');
+      var s = q.toString();
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', window.location.pathname + (s ? '?' + s : '') + (window.location.hash || ''));
+      }
+    } catch (e) {}
+  }
+  function applyDemoQuery() {
+    var d = readDemoQuery();
+    if (d === '1') { try { localStorage.setItem(LS.FORCE_DEMO, '1'); } catch (e) {} }
+    else if (d === '0') { try { localStorage.removeItem(LS.FORCE_DEMO); } catch (e) {} }
+    if (d !== null) stripDemoQuery();
+  }
   var DB_NOT_READY_MSG = 'DB 초기화(schema.sql) 실행 필요 — Supabase SQL Editor에서 supabase/schema.sql을 실행한 뒤 새로고침해 주세요.';
   var SUPABASE_CDN = [
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
@@ -360,10 +388,11 @@
   }
   function readSupaCfg() {
     try {
+      // 체험(데모) 바로가기(?demo=1) · 로그인 화면의 [체험(데모) 모드로 둘러보기]:
+      // 로컬 연결 설정이나 남아 있는 로그인 세션이 있어도 실전 DB를 전혀 건드리지 않고 데모로 엽니다.
+      if (localStorage.getItem(LS.FORCE_DEMO) === '1') return null;
       var raw = localStorage.getItem(LS.SUPA);
       if (raw) { var o = JSON.parse(raw); if (o && o.url && o.anonKey) return { url: o.url, anonKey: o.anonKey }; }
-      // 로그인 화면의 [체험(데모) 모드로 둘러보기]를 누른 경우: config.js 연결이 있어도 데모로 엽니다.
-      if (localStorage.getItem(LS.FORCE_DEMO) === '1') return null;
     } catch (e) {}
     return globalSupaCfg();
   }
@@ -421,6 +450,7 @@
   async function boot() {
     S.month = monthOf(new Date());
     S.fatal = ''; S.dbNotReady = false;
+    applyDemoQuery(); // ?demo=1 → 데모 강제 / ?demo=0 → 실전 복귀 (쿼리는 주소에서 정리)
     var cfg = readSupaCfg();
     if (cfg) {
       S.mode = 'supa'; S.supaCfg = cfg; S.demoForced = false;
@@ -810,7 +840,15 @@
     }
     else if (S.tab === 'bill') { body = renderBill(); }
     else { body = ''; }
-    return renderHeader() + '<main class="wrap" id="main">' + (S.dbNotReady ? dbNoticeHtml() : '') + body + '<p class="foot">JDrum 연습실 · 관리자·협력사 전용</p></main>' + renderNav(tabs);
+    return renderDemoBar() + renderHeader() + '<main class="wrap" id="main">' + (S.dbNotReady ? dbNoticeHtml() : '') + body + '<p class="foot">JDrum 연습실 · 관리자·협력사 전용</p></main>' + renderNav(tabs);
+  }
+  function renderDemoBar() {
+    // 데모 모드이고 실제 로그인 모드로 돌아갈 Supabase 연결이 있을 때만 상단 배너를 띄웁니다.
+    if (S.mode !== 'demo' || !S.demoForced) return '';
+    return '<div class="demo-bar" id="demoBar" role="region" aria-label="체험(데모) 모드 안내"><div class="demo-bar-in">' +
+      '<span class="demo-bar-t">🧪 <b>체험(데모) 모드</b> · 실제 DB에는 저장되지 않아요</span>' +
+      '<button class="demo-exit" type="button" data-act="exit-demo-top">실제 로그인 모드로 돌아가기</button>' +
+      '</div></div>';
   }
   function renderHeader() {
     var r = roleMeta();
@@ -1778,8 +1816,17 @@
         if (globalSupaCfg()) { try { localStorage.setItem(LS.FORCE_DEMO, '1'); } catch (err) {} }
         location.reload(); return;
       }
-      if (act === 'exit-demo') {
+      if (act === 'exit-demo' || act === 'exit-demo-top') {
         try { localStorage.removeItem(LS.FORCE_DEMO); } catch (err) {}
+        // ?demo=1 로 열었던 주소라면 쿼리를 떼고 실전(로그인) 모드로 새로 엽니다.
+        try {
+          var dq = new URLSearchParams(location.search || '');
+          if (dq.has('demo')) {
+            dq.delete('demo');
+            var ds = dq.toString();
+            location.href = location.pathname + (ds ? '?' + ds : '') + (location.hash || ''); return;
+          }
+        } catch (err) {}
         location.reload(); return;
       }
       if (act === 'retry-boot') { S.ready = false; render(); boot(); return; }
