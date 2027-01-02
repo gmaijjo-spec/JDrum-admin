@@ -6,7 +6,7 @@
   1) 로그인 화면(이메일·비밀번호 폼) · 연결된 Supabase URL 표시
   2) 스키마 미실행(PGRST205) 시 'DB 초기화(schema.sql) 실행 필요' 안내
   3) 잘못된 계정으로 실제 Auth 요청 → '이메일 또는 비밀번호가 맞지 않습니다' (공개 키로 Auth 동작 확인)
-  4) [체험(데모) 모드로 둘러보기] → (데모) 배지 · 5탭 · 요약 612,000원
+  4) [체험(데모) 모드로 둘러보기] → (데모) 배지 · 6탭(4층 연습실 포함) · 요약 1,212,000원
   5) 설정 → [실제 로그인 모드로 돌아가기] → 로그인 화면 복귀
   6) 스크린샷 work/jdrum-admin-web/live_supabase_login.png
   7) 콘솔 JS 치명 오류 0 (pageerror 0 · JS console error 0; 네트워크 404/400 리소스 로그는 따로 기록)
@@ -88,8 +88,8 @@ with sync_playwright() as p:
     t = pg.inner_text('body')
     rec('데모 전환: (데모) 배지·체험(데모) 모드', '(데모)' in t and '체험(데모) 모드' in t, t[:120].replace('\n', ' | '))
     tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
-    rec('데모: 메인 관리자 5탭', tabs == ['summary', 'partners', 'members', 'requests', 'settings'], tabs)
-    rec('데모: 요약 예상 매출 612,000원', '612,000' in pg.inner_text('#summaryTotal'), pg.inner_text('#summaryTotal'))
+    rec('데모: 메인 관리자 6탭(4층 연습실 포함)', tabs == ['summary', 'partners', 'members', 'room', 'requests', 'settings'], tabs)
+    rec('데모: 요약 예상 매출 1,212,000원', '1,212,000' in pg.inner_text('#summaryTotal'), pg.inner_text('#summaryTotal'))
 
     pg.click('button.tab[data-tab="settings"]'); pg.wait_for_timeout(300)
     sc = pg.inner_text('#supaCard')

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """라이브 GitHub Pages — ?demo=1 체험(데모) 바로가기 실측 (Playwright 390px).
 
-  1) https://gmaijjo-spec.github.io/JDrum-admin/?demo=1 → HTTP 200 · 즉시 데모((데모) 배지·상단 배너·요약 612,000원)
+  1) https://gmaijjo-spec.github.io/JDrum-admin/?demo=1 → HTTP 200 · 즉시 데모((데모) 배지·상단 배너·요약 1,212,000원)
   2) 주소 정리(?demo 제거) + jdrum_admin_demo_force=1 저장 · Supabase CDN/REST 요청 0회(실전 DB 무접촉)
   3) 데모에서 4역할(메인·서브·협력사 회장·제휴 강사) 원탭 전환
   4) 상단 배너 [실제 로그인 모드로 돌아가기] → 실전 로그인 화면 복귀
@@ -45,11 +45,11 @@ with sync_playwright() as p:
     rec('?demo=1 라이브 HTTP 200', resp is not None and resp.status == 200, status['demo1'])
     rec('제목', pg.title() == 'JDrum 관리자 · 협력사', pg.title())
     t = pg.inner_text('body')
-    rec('?demo=1 → 즉시 체험(데모) 모드 ((데모) 배지·요약 612,000원)', '(데모)' in pg.inner_text('header') and '체험(데모) 모드' in t and '612,000' in pg.inner_text('#summaryTotal'), t[:160].replace('\n', ' | '))
+    rec('?demo=1 → 즉시 체험(데모) 모드 ((데모) 배지·요약 1,212,000원)', '(데모)' in pg.inner_text('header') and '체험(데모) 모드' in t and '1,212,000' in pg.inner_text('#summaryTotal'), t[:160].replace('\n', ' | '))
     rec('데모 상단 배너 + 실제 로그인 모드로 돌아가기 버튼', pg.locator('#demoBar').count() == 1 and '실제 로그인 모드로 돌아가기' in pg.inner_text('#demoBar'), pg.inner_text('#demoBar') if pg.locator('#demoBar').count() else '')
     rec('주소 정리(?demo 제거) + jdrum_admin_demo_force=1', pg.url == BASE and pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force') === '1'"), (pg.url, pg.evaluate("() => localStorage.getItem('jdrum_admin_demo_force')")))
     tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
-    rec('메인 관리자 5탭', tabs == ['summary', 'partners', 'members', 'requests', 'settings'], tabs)
+    rec('메인 관리자 6탭(4층 연습실 포함)', tabs == ['summary', 'partners', 'members', 'room', 'requests', 'settings'], tabs)
     net = [u for u in reqs if 'jsdelivr' in u or 'unpkg' in u or 'supabase' in u]
     rec('실전 DB 무접촉: Supabase CDN·REST 요청 0회', len(net) == 0, net[:5])
 
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     rec('역할 선택 시트 4개 옵션', opt_count == 4, opt_count)
     pg.click('.roleopt[data-role="sub_admin"]'); pg.wait_for_timeout(250)
     tabs_sub = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
-    rec('서브 관리자 전환 (3탭 · 요약/설정 없음)', '서브' in pg.inner_text('.role-btn') and tabs_sub == ['partners', 'members', 'requests'], tabs_sub)
+    rec('서브 관리자 전환 (4탭 · 요약/설정 없음)', '서브' in pg.inner_text('.role-btn') and tabs_sub == ['partners', 'members', 'room', 'requests'], tabs_sub)
     pg.click('.role-btn'); pg.wait_for_timeout(200)
     pg.click('.roleopt[data-role="partner_admin"]'); pg.wait_for_timeout(250)
     tabs_p = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     rec('제휴 강사 전환 (이번 달 정산 500,000 / 강사료 750,000)', '제휴 강사' in pg.inner_text('.role-btn') and '500,000원' in ib and '750,000원' in ib, ib[:160].replace('\n', ' | '))
     pg.click('.role-btn'); pg.wait_for_timeout(200)
     pg.click('.roleopt[data-role="owner"]'); pg.wait_for_timeout(250)
-    rec('메인 관리자로 복귀 (요약 612,000원)', '메인' in pg.inner_text('.role-btn') and '612,000' in pg.inner_text('#summaryTotal') and '(데모)' in pg.inner_text('header'))
+    rec('메인 관리자로 복귀 (요약 1,212,000원)', '메인' in pg.inner_text('.role-btn') and '1,212,000' in pg.inner_text('#summaryTotal') and '(데모)' in pg.inner_text('header'))
 
     # 4) 상단 배너 버튼 → 실전 로그인 화면
     pg.click('#demoBar [data-act="exit-demo-top"]')

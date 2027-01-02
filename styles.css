@@ -122,7 +122,7 @@ a{color:inherit}
 .bl{display:flex; align-items:center; gap:9px; padding:9px 0; font-size:14px}
 .bl + .bl{border-top:1px solid var(--line)}
 .bdot{width:9px; height:9px; border-radius:50%; flex:none}
-.d-club{background:#3B82F6}.d-academy{background:#F59E0B}.d-instructor{background:#22C55E}.d-personal{background:#8B5CF6}.d-lesson{background:#9CA3AF}
+.d-club{background:#3B82F6}.d-academy{background:#F59E0B}.d-instructor{background:#22C55E}.d-personal{background:#8B5CF6}.d-lesson{background:#9CA3AF}.d-room{background:#EC4899}
 .bl-n{flex:1; min-width:0; font-weight:700}
 .bl-n i{font-style:normal; font-weight:500; color:var(--faint); font-size:12px; margin-left:4px}
 .bl b{font-weight:800; white-space:nowrap}
@@ -164,6 +164,7 @@ a{color:inherit}
 .t-done{background:#DCFCE7; color:#166534}
 .t-excl{background:#F3E8FF; color:#6B21A8}
 .t-free{background:#E1F8E8; color:#166534}
+.t-room{background:#FCE7F3; color:#9D174D}
 @media (prefers-color-scheme: dark){
   .t-club{background:rgba(59,130,246,.2); color:#93C5FD}
   .t-academy{background:rgba(245,158,11,.2); color:#FCD34D}
@@ -177,6 +178,7 @@ a{color:inherit}
   .t-done{background:rgba(34,197,94,.2); color:#86EFAC}
   .t-excl{background:rgba(168,85,247,.22); color:#D8B4FE}
   .t-free{background:rgba(34,197,94,.2); color:#86EFAC}
+  .t-room{background:rgba(236,72,153,.22); color:#F9A8D4}
 }
 .pay{display:inline-flex; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; white-space:nowrap; line-height:1.35}
 .pay-paid{background:#DCFCE7; color:#166534}
@@ -367,3 +369,38 @@ a{color:inherit}
 /* 토스트 */
 .toast{position:fixed; left:50%; bottom:calc(86px + env(safe-area-inset-bottom, 0px)); transform:translate(-50%, 12px); z-index:80; background:var(--key); color:var(--on-key); font-size:13px; font-weight:700; padding:10px 16px; border-radius:999px; opacity:0; pointer-events:none; transition:opacity .18s ease, transform .18s ease; max-width:calc(100vw - 40px); text-align:center; box-shadow:0 6px 20px rgba(0,0,0,.22)}
 .toast.show{opacity:1; transform:translate(-50%, 0)}
+
+/* ── 4층 연습실 탭 ── */
+.roombar{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 10px}
+.roombar .roommonth{font-size:15px; font-weight:800; letter-spacing:-.02em; padding:0 4px}
+.roombar .btn.pill{min-height:34px}
+.datein{border:1px solid var(--line); background:var(--fill); border-radius:10px; padding:7px 8px; font-size:13px; font-weight:700; min-width:0}
+.roomdow{font-size:12px; font-weight:700; color:var(--quiet)}
+.room-sum{display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px}
+.room-sum .stat{background:var(--fill); border-radius:14px; padding:10px 10px 9px; display:flex; flex-direction:column; gap:1px; min-width:0}
+.room-sum .stat .q{font-size:11.5px; color:var(--quiet); font-weight:700}
+.room-sum .stat b{font-size:14.5px; font-weight:800; letter-spacing:-.02em}
+.room-sum .stat .s-amt{font-size:11.5px; color:var(--quiet); font-weight:600}
+.room-sum .stat.ok b{color:var(--green)} .room-sum .stat.red b{color:var(--red)}
+.room-row .score-badge{margin-left:2px}
+.room-pay-toggle{min-width:84px; min-height:36px; white-space:nowrap}
+.room-pay-toggle.is-paid{background:#DCFCE7; color:#166534}
+.room-pay-toggle.is-unpaid{background:#FEE2E2; color:#B91C1C}
+@media (prefers-color-scheme: dark){
+  .room-pay-toggle.is-paid{background:rgba(34,197,94,.2); color:#86EFAC}
+  .room-pay-toggle.is-unpaid{background:rgba(248,113,113,.2); color:#FCA5A5}
+}
+.blist{display:flex; flex-direction:column}
+.brow2{display:flex; align-items:center; gap:10px; padding:11px 0}
+.brow2 + .brow2{border-top:1px solid var(--line)}
+.b-main{flex:1; min-width:0}
+.b-time{font-size:13.5px; font-weight:800; letter-spacing:-.01em; font-family:"JetBrains Mono", ui-monospace, SFMono-Regular, monospace}
+.b-time i{font-style:normal; font-weight:600; color:var(--quiet); font-family:inherit; font-size:12px}
+.b-name{font-size:13.5px; font-weight:800; margin-top:4px; display:flex; align-items:center; gap:5px; flex-wrap:wrap; letter-spacing:-.01em}
+.b-meta{font-size:11.5px; color:var(--quiet); margin-top:3px; font-weight:500}
+.b-act{flex:none}
+@media (max-width: 430px){
+  .tab{font-size:10px}
+  .tab .ticon{padding:4px 10px}
+}
+

@@ -56,13 +56,13 @@
   ];
   var ROLE_META = {
     owner: { label: '메인', full: '메인 관리자', cls: 'rb-owner', desc: '매출 요약 · 요금 설정 · 입금 확정 · 삭제까지' },
-    sub_admin: { label: '서브', full: '서브 관리자', cls: 'rb-sub', desc: '회원 관리와 요청 큐 정리 (매출·요금·삭제 숨김)' },
+    sub_admin: { label: '서브', full: '서브 관리자', cls: 'rb-sub', desc: '회원 관리 · 4층 연습실 예약 · 요청 큐 정리 (매출·요금·삭제 숨김)' },
     partner_admin: { label: '협력사', full: '협력사 회장님', cls: 'rb-partner', desc: '우리 동호회·학원 회원과 이번 달 청구만' },
     instructor_admin: { label: '제휴 강사', full: '제휴 강사', cls: 'rb-instructor', desc: '우리 제자와 이번 달 임대료·강사료 정산만' }
   };
   var TABS_BY_ROLE = {
-    owner: ['summary', 'partners', 'members', 'requests', 'settings'],
-    sub_admin: ['partners', 'members', 'requests'],
+    owner: ['summary', 'partners', 'members', 'room', 'requests', 'settings'],
+    sub_admin: ['partners', 'members', 'room', 'requests'],
     partner_admin: ['our', 'bill', 'requests'],
     instructor_admin: ['our', 'bill', 'requests']
   };
@@ -70,16 +70,29 @@
     summary: { label: '요약', icon: 'summary' },
     partners: { label: '협력사', icon: 'partners' },
     members: { label: '개인·레슨', icon: 'members' },
+    room: { label: '4층 연습실', icon: 'room' },
     requests: { label: '요청 큐', icon: 'requests' },
     settings: { label: '설정', icon: 'settings' },
     our: { label: '우리 회원', icon: 'our' },
     bill: { label: '이번 달 청구', icon: 'bill' }
   };
-  var TYPE_LABEL = { club: '동호회', academy: '학원', instructor: '제휴 강사', personal: '개인 악보회원', lesson: '레슨회원' };
+  var TYPE_LABEL = { club: '동호회', academy: '학원', instructor: '제휴 강사', personal: '개인 악보회원', lesson: '레슨회원', room: '4층 연습실' };
   var TABLE_LABEL = {
     partners: '협력사', partner_members: '협력사 회원', members: '개인·레슨 회원', payments: '입금',
-    pricing_config: '요금 기준', score_requests: '요청 큐', profiles: '계정'
+    pricing_config: '요금 기준', score_requests: '요청 큐', profiles: '계정',
+    practice_room_bookings: '4층 연습실 예약', practice_room_payments: '4층 연습실 회비'
   };
+  /* ── 4층 연습실 (2단계: Supabase 통합) ── */
+  var ROOM_ORDER = ['r1', 'r2', 'r3', 'pad', 'vocal'];
+  var ROOM_META = {
+    r1: { label: '1번 방 (드럼)', short: '1번 방' },
+    r2: { label: '2번 방 (드럼)', short: '2번 방' },
+    r3: { label: '3번 방 (드럼)', short: '3번 방' },
+    pad: { label: '패드 연습실', short: '패드' },
+    vocal: { label: '보컬·색소폰 연습실', short: '보컬·색소폰' }
+  };
+  var ROOM_STATUS = { reserved: '예약', completed: '이용완료', cancelled: '취소' };
+  var ROOM_FEE_DEFAULT = 100000;
   var REQ_STATUS = { waiting: '대기', in_progress: '채보중', done: '완료' };
   var REQ_STATUS_ORDER = ['waiting', 'in_progress', 'done'];
   var PRIORITY_LABEL = { high: '높음', normal: '보통' };
@@ -99,7 +112,8 @@
     requests: '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
     settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     our: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
-    bill: '<svg viewBox="0 0 24 24"><path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22V2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>'
+    bill: '<svg viewBox="0 0 24 24"><path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22V2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>',
+    room: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="8" rx="8" ry="3.2"/><path d="M4 8v8c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V8"/><path d="M4 12c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2"/></svg>'
   };
 
   /* ═════════════════════════ 상태 ═════════════════════════ */
@@ -108,7 +122,8 @@
     authEmail: '', userId: null, profile: null,
     tab: '', detailPartnerId: null, filter: 'all',
     cfg: null, partners: [], pms: [], members: [], requests: [], audit: [], bills: [],
-    supaCfg: null, demoForced: false, dbNotReady: false, sheet: null, loginError: ''
+    supaCfg: null, demoForced: false, dbNotReady: false, sheet: null, loginError: '',
+    roomMonth: '', roomDate: '', roomFilter: 'all', roomBookings: [], roomPayments: [], roomMissing: false
   };
   var DEMO = null; // 데모 저장소 (localStorage JSON)
   var DB = { sb: null };
@@ -147,6 +162,35 @@
   }
   function addDaysStr(n) { var d = new Date(); d.setDate(d.getDate() + n); return ymd(d); }
   function dateStrPlus(n) { return addDaysStr(n); }
+  function shiftDate(dateStr, delta) {
+    var p = String(dateStr || '').slice(0, 10).split('-').map(Number);
+    if (p.length !== 3 || !isFinite(p[0])) return ymd(new Date());
+    var d = new Date(p[0], p[1] - 1, p[2] + Number(delta || 0));
+    return ymd(d);
+  }
+  function monthAdd(mk, delta) {
+    var p = String(mk || '').split('-').map(Number);
+    if (p.length !== 2 || !isFinite(p[0])) return monthOf(new Date());
+    return monthOf(new Date(p[0], p[1] - 1 + Number(delta || 0), 1));
+  }
+  function monthLastDay(mk) {
+    var p = String(mk || '').split('-').map(Number);
+    if (p.length !== 2 || !isFinite(p[0])) return mk + '-31';
+    var d = new Date(p[0], p[1], 0);
+    return p[0] + '-' + pad2(p[1]) + '-' + pad2(d.getDate());
+  }
+  function dowLabel(dateStr) {
+    var p = String(dateStr || '').slice(0, 10).split('-').map(Number);
+    if (p.length !== 3 || !isFinite(p[0])) return '';
+    return ['일', '월', '화', '수', '목', '금', '토'][new Date(p[0], p[1] - 1, p[2]).getDay()];
+  }
+  function minLabel(m) { var x = Math.max(0, Math.round(Number(m) || 0)); return pad2(Math.floor(x / 60)) + ':' + pad2(x % 60); }
+  function durLabel(mins) {
+    var x = Math.max(0, Math.round(Number(mins) || 0)); var h = Math.floor(x / 60), m = x % 60;
+    if (h > 0 && m > 0) return h + '시간 ' + m + '분';
+    if (h > 0) return h + '시간';
+    return m + '분';
+  }
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
   function findById(arr, id) {
     for (var i = 0; i < (arr || []).length; i++) if (arr[i].id === id) return arr[i];
@@ -237,6 +281,35 @@
       { id: 'demo-m-l1', name: '레슨회원 01', phone: '010-0000-0201', kind: 'lesson', status: 'active', expires_at: null, note: '레슨 무료 악보 열람', created_at: created },
       { id: 'demo-m-l2', name: '레슨회원 02', phone: '010-0000-0202', kind: 'lesson', status: 'active', expires_at: null, note: '', created_at: created }
     ];
+    /* 4층 연습실 월회원 6명 (목업 — 이름·전화번호 모두 가상) — 이번 달 완납 4명 / 미납 2명 */
+    var prevMonth = monthAdd(month, -1);
+    var curStart = month + '-01', curEnd = monthLastDay(month);
+    var prevStart = prevMonth + '-01', prevEnd = monthLastDay(prevMonth);
+    var roomMocks = [
+      { id: 'demo-m-r1', name: '연습실회원 01', phone: '010-0000-0301', start: curStart, end: curEnd, paid: 'paid' },
+      { id: 'demo-m-r2', name: '연습실회원 02', phone: '010-0000-0302', start: curStart, end: curEnd, paid: 'paid' },
+      { id: 'demo-m-r3', name: '연습실회원 03', phone: '010-0000-0303', start: curStart, end: curEnd, paid: 'paid' },
+      { id: 'demo-m-r4', name: '연습실회원 04', phone: '010-0000-0304', start: curStart, end: curEnd, paid: 'paid' },
+      { id: 'demo-m-r5', name: '연습실회원 05', phone: '010-0000-0305', start: prevStart, end: prevEnd, paid: 'unpaid' },
+      { id: 'demo-m-r6', name: '연습실회원 06', phone: '010-0000-0306', start: curStart, end: curEnd, paid: 'unpaid' }
+    ];
+    var roomPay = {};
+    roomMocks.forEach(function (r) {
+      members.push({ id: r.id, name: r.name, phone: r.phone, kind: 'lesson', status: 'active', expires_at: null, note: '4층 연습실 월회원', created_at: created, is_room_member: true, room_fee: ROOM_FEE_DEFAULT, room_start_date: r.start, room_end_date: r.end });
+      roomPay[r.id + '|' + month] = {
+        member_id: r.id, month: month, amount: ROOM_FEE_DEFAULT, status: r.paid,
+        paid_at: r.paid === 'paid' ? isoAgo(86400000) : null, confirmed_by: r.paid === 'paid' ? '메인 관리자' : ''
+      };
+      if (r.id === 'demo-m-r5') {
+        roomPay[r.id + '|' + prevMonth] = { member_id: r.id, month: prevMonth, amount: ROOM_FEE_DEFAULT, status: 'paid', paid_at: isoAgo(86400000 * 30), confirmed_by: '메인 관리자' };
+      }
+    });
+    var roomBookings = [
+      { id: 'demo-b1', booking_date: dateStrPlus(0), start_min: 840, end_min: 960, room: 'r1', member_id: 'demo-m-r5', booker_name: '연습실회원 05', phone: '010-0000-0305', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'reserved', memo: '', created_at: created },
+      { id: 'demo-b2', booking_date: dateStrPlus(0), start_min: 1080, end_min: 1170, room: 'r2', member_id: null, booker_name: '시간제 손님', phone: '010-0000-0401', amount: 20000, pay_status: 'unpaid', pay_method: '', status: 'reserved', memo: '현장 결제', created_at: created },
+      { id: 'demo-b3', booking_date: dateStrPlus(1), start_min: 900, end_min: 990, room: 'r1', member_id: 'demo-m-r1', booker_name: '연습실회원 01', phone: '010-0000-0301', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'reserved', memo: '', created_at: created },
+      { id: 'demo-b4', booking_date: dateStrPlus(-1), start_min: 1140, end_min: 1230, room: 'r3', member_id: 'demo-m-r2', booker_name: '연습실회원 02', phone: '010-0000-0302', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'completed', memo: '', created_at: created }
+    ];
     var requests = [
       { id: 'demo-rq1', title: 'Hotel California', artist: 'Eagles', youtube_url: 'https://www.youtube.com/watch?v=09839DpTctU', requester_id: null, requester_name: '리듬 드럼동호회', requester_type: '협력사', priority: 'high', status: 'waiting', note: '인트로 필인 포함', created_at: isoAgo(86400000 * 2) },
       { id: 'demo-rq2', title: 'Superstition', artist: 'Stevie Wonder', youtube_url: '', requester_id: null, requester_name: '개인회원 01', requester_type: '개인', priority: 'normal', status: 'waiting', note: '', created_at: isoAgo(86400000 * 1) },
@@ -257,12 +330,12 @@
       { id: 'demo-a2', actor_id: null, actor_name: '메인 관리자', actor_role: 'owner', action: 'insert', target_table: 'partner_members', target_id: 'demo-pm-i06', before_json: null, after_json: { name: '제자 06', fee: 300000, partner_id: 'demo-inst' }, created_at: isoAgo(3600000 * 19) },
       { id: 'demo-a3', actor_id: null, actor_name: '이스틱 강사', actor_role: 'instructor_admin', action: 'update', target_table: 'payments', target_id: 'demo-inst', before_json: { target_type: 'partner', target_id: 'demo-inst', status: 'unpaid' }, after_json: { target_type: 'partner', target_id: 'demo-inst', status: 'pending_confirm', billed_amount: 500000 }, created_at: isoAgo(3600000 * 2) }
     ];
-    return { v: 1, cfg: clone(DEFAULT_CFG), partners: partners, partner_members: pms, members: members, requests: requests, audit: audit, pay: pay };
+    return { v: 2, cfg: clone(DEFAULT_CFG), partners: partners, partner_members: pms, members: members, requests: requests, audit: audit, pay: pay, room_payments: roomPay, room_bookings: roomBookings };
   }
   function loadDemoStore() {
     var d = null;
     try { d = JSON.parse(localStorage.getItem(LS.DEMO) || 'null'); } catch (e) { d = null; }
-    if (!d || !Array.isArray(d.partners)) {
+    if (!d || !Array.isArray(d.partners) || d.v !== 2) {
       d = seedDemo();
       try { localStorage.setItem(LS.DEMO, JSON.stringify(d)); } catch (e) {}
     }
@@ -271,6 +344,8 @@
     if (!Array.isArray(d.requests)) d.requests = [];
     if (!Array.isArray(d.members)) d.members = [];
     if (!Array.isArray(d.partner_members)) d.partner_members = [];
+    if (!Array.isArray(d.room_bookings)) d.room_bookings = [];
+    if (!d.room_payments || typeof d.room_payments !== 'object') d.room_payments = {};
     return d;
   }
   function saveDemoStore() {
@@ -298,6 +373,9 @@
     S.members = DEMO.members.slice();
     S.requests = DEMO.requests.slice();
     S.audit = (DEMO.audit || []).slice();
+    S.roomBookings = (DEMO.room_bookings || []).slice();
+    S.roomPayments = Object.keys(DEMO.room_payments || {}).map(function (k) { return DEMO.room_payments[k]; });
+    S.roomMissing = false;
     S.bills = buildDemoBills();
     S.ready = true;
   }
@@ -449,6 +527,8 @@
 
   async function boot() {
     S.month = monthOf(new Date());
+    if (!S.roomMonth) S.roomMonth = S.month;
+    if (!S.roomDate) S.roomDate = ymd(new Date());
     S.fatal = ''; S.dbNotReady = false;
     applyDemoQuery(); // ?demo=1 → 데모 강제 / ?demo=0 → 실전 복귀 (쿼리는 주소에서 정리)
     var cfg = readSupaCfg();
@@ -507,6 +587,7 @@
     S.profile = { id: prof.id, name: prof.name || S.authEmail, role: prof.role, partner_id: prof.partner_id || null, active: true };
     S.tab = TABS_BY_ROLE[prof.role][0];
     S.detailPartnerId = null;
+    S.roomMonth = S.month; S.roomDate = ymd(new Date()); S.roomFilter = 'all';
     await reload();
   }
 
@@ -549,6 +630,31 @@
       S.cfg = rCfg ? (rCfg.data || null) : null;
       S.audit = rAudit ? (rAudit.data || []) : [];
       S.bills = billsFromPayments(rPays.data || []);
+      /* 4층 연습실 테이블 (migration_practice_room.sql) — 아직 실행 전이면(PGRST205) 앱 전체는 그대로 두고
+         연습실 탭에만 ‘실행 필요’ 안내를 띄웁니다. */
+      if (staff) {
+        try {
+          var rRoom = await Promise.all([
+            sb.from('practice_room_bookings').select('*').order('booking_date', { ascending: true }),
+            sb.from('practice_room_payments').select('*')
+          ]);
+          var rErr = (rRoom[0] && rRoom[0].error) || (rRoom[1] && rRoom[1].error);
+          if (rErr) {
+            S.roomMissing = isDbNotInit(rErr);
+            if (!S.roomMissing) console.warn('[JDrum-admin] room load:', rErr.message || rErr);
+            S.roomBookings = []; S.roomPayments = [];
+          } else {
+            S.roomMissing = false;
+            S.roomBookings = (rRoom[0] && rRoom[0].data) || [];
+            S.roomPayments = (rRoom[1] && rRoom[1].data) || [];
+          }
+        } catch (re) {
+          S.roomMissing = isDbNotInit(re);
+          S.roomBookings = []; S.roomPayments = [];
+        }
+      } else {
+        S.roomMissing = false; S.roomBookings = []; S.roomPayments = [];
+      }
       S.ready = true;
       render();
     } catch (e) {
@@ -720,6 +826,62 @@
     if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
+  /* ── 4층 연습실: 예약 저장·삭제 / 월 회비 완납·미납 ── */
+  async function opSaveBooking(data, id) {
+    if (S.mode === 'demo') {
+      DEMO.room_bookings = DEMO.room_bookings || [];
+      if (id) {
+        var i = DEMO.room_bookings.findIndex(function (b) { return b.id === id; });
+        if (i < 0) return { error: '예약을 찾을 수 없습니다.' };
+        var before = clone(DEMO.room_bookings[i]);
+        DEMO.room_bookings[i] = Object.assign({}, before, data, { updated_at: nowIso() });
+        demoLog('update', 'practice_room_bookings', id, before, DEMO.room_bookings[i]);
+      } else {
+        var b0 = Object.assign({ id: uid(), created_at: nowIso() }, data);
+        DEMO.room_bookings.push(b0);
+        demoLog('insert', 'practice_room_bookings', b0.id, null, b0);
+      }
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = id
+      ? await DB.sb.from('practice_room_bookings').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
+      : await DB.sb.from('practice_room_bookings').insert(Object.assign({ created_by: S.userId || null }, data));
+    if (r.error) return { error: dbErrText(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opDeleteBooking(id) {
+    if (S.mode === 'demo') {
+      var b = null;
+      (DEMO.room_bookings || []).forEach(function (x) { if (x.id === id) b = x; });
+      if (!b) return { ok: true };
+      DEMO.room_bookings = DEMO.room_bookings.filter(function (x) { return x.id !== id; });
+      demoLog('delete', 'practice_room_bookings', id, b, null);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = await DB.sb.from('practice_room_bookings').delete().eq('id', id);
+    if (r.error) return { error: dbErrText(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opRoomPay(member, month, to) {
+    var amt = num0(member.room_fee !== undefined && member.room_fee !== null ? member.room_fee : ROOM_FEE_DEFAULT);
+    if (S.mode === 'demo') {
+      DEMO.room_payments = DEMO.room_payments || {};
+      var key = member.id + '|' + month;
+      var prev = DEMO.room_payments[key] || { member_id: member.id, month: month, amount: amt, status: 'unpaid', paid_at: null, confirmed_by: '' };
+      var before = clone(prev);
+      var next = Object.assign({}, prev, { amount: amt, status: to, paid_at: to === 'paid' ? nowIso() : null, confirmed_by: to === 'paid' ? actorName() : '' });
+      DEMO.room_payments[key] = next;
+      demoLog('update', 'practice_room_payments', key, before, next);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var patch = {
+      member_id: member.id, month: month, amount: amt, status: to,
+      paid_at: to === 'paid' ? nowIso() : null, confirmed_by: to === 'paid' ? actorName() : '', updated_at: nowIso()
+    };
+    var r = await DB.sb.from('practice_room_payments').upsert(patch, { onConflict: 'member_id,month' });
+    if (r.error) return { error: dbErrText(r.error) };
+    await reload(); return { ok: true };
+  }
 
   /* ═════════════════════════ 스코프·파생 값 ═════════════════════════ */
   function isPartnerRole() { return S.profile && (S.profile.role === 'partner_admin' || S.profile.role === 'instructor_admin'); }
@@ -765,12 +927,76 @@
   }
   function updateFeePreview() { var el = document.getElementById('feePreview'); if (el) el.innerHTML = currentFeePreview(); }
 
+  /* ═════════════════════════ 4층 연습실 파생 값 ═════════════════════════ */
+  function roomMembersAll() {
+    return (S.members || []).filter(function (m) { return m.is_room_member === true; });
+  }
+  /* 해당 달 회비 청구 대상: 활동 중이고 등록 시작일이 그 달 말일을 넘지 않는 4층 연습실 월회원 */
+  function roomTargetMembers(month) {
+    var lastDay = monthLastDay(month);
+    return roomMembersAll().filter(function (m) {
+      if (m.status === 'paused') return false;
+      var sd = m.room_start_date ? String(m.room_start_date).slice(0, 10) : '';
+      if (sd && sd > lastDay) return false;
+      return true;
+    }).sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || ''), 'ko'); });
+  }
+  function roomPaymentOf(memberId, month) {
+    for (var i = 0; i < (S.roomPayments || []).length; i++) {
+      var p = S.roomPayments[i];
+      if (p.member_id === memberId && p.month === month) return p;
+    }
+    return null;
+  }
+  function roomPayStatus(memberId, month) {
+    var p = roomPaymentOf(memberId, month);
+    return p && p.status === 'paid' ? 'paid' : 'unpaid';
+  }
+  /* 악보 이용 권한 — 해당 달 회비 완납(paid) + 활동 중일 때 true (DB 함수 jd_is_score_active 와 같은 규칙) */
+  function roomScoreActive(m, month) {
+    if (!m || m.is_room_member !== true || m.status === 'paused') return false;
+    var lastDay = monthLastDay(month);
+    if (m.room_start_date && String(m.room_start_date).slice(0, 10) > lastDay) return false;
+    return roomPayStatus(m.id, month) === 'paid';
+  }
+  function roomFeeOf(m) {
+    return num0(m && m.room_fee !== undefined && m.room_fee !== null ? m.room_fee : ROOM_FEE_DEFAULT);
+  }
+  function roomSummary(month) {
+    var out = { count: 0, expected: 0, paid: 0, paidCount: 0, unpaid: 0, unpaidCount: 0, active: 0, list: [] };
+    roomTargetMembers(month).forEach(function (m) {
+      var fee = roomFeeOf(m);
+      var st = roomPayStatus(m.id, month);
+      var pay = roomPaymentOf(m.id, month);
+      out.count++; out.expected += fee;
+      if (st === 'paid') { out.paid += fee; out.paidCount++; out.active++; }
+      else { out.unpaid += fee; out.unpaidCount++; }
+      out.list.push({ member: m, status: st, fee: fee, scoreActive: st === 'paid', payment: pay });
+    });
+    return out;
+  }
+  /* 이번 주(월~일) 월회원 차감 예약 사용 횟수 (주 5회 기준 표시용) */
+  function roomWeekCount(memberName, dateStr) {
+    var p = String(dateStr || '').slice(0, 10).split('-').map(Number);
+    if (p.length !== 3 || !isFinite(p[0])) return 0;
+    var d = new Date(p[0], p[1] - 1, p[2]);
+    var day = d.getDay(); var diff = day === 0 ? -6 : 1 - day;
+    var mon = new Date(p[0], p[1] - 1, p[2] + diff);
+    var sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    var from = ymd(mon), to = ymd(sun);
+    return (S.roomBookings || []).filter(function (b) {
+      return b.pay_status === 'member' && b.status !== 'cancelled' && b.booker_name === memberName
+        && String(b.booking_date).slice(0, 10) >= from && String(b.booking_date).slice(0, 10) <= to;
+    }).length;
+  }
+
   function summarize() {
     var out = {
       total: 0, paid: 0, pending: 0, unpaid: 0, paidCount: 0, pendingCount: 0, unpaidCount: 0,
       club: { places: 0, mem: 0, amount: 0 }, academy: { places: 0, mem: 0, amount: 0 },
       instructor: { places: 0, mem: 0, amount: 0, pay: 0, sum_fee: 0 },
-      personal: { count: 0, amount: 0 }, lesson: { count: 0 }, unpaidList: []
+      personal: { count: 0, amount: 0 }, lesson: { count: 0 }, unpaidList: [],
+      room: { count: 0, expected: 0, paid: 0, paidCount: 0, unpaid: 0, unpaidCount: 0, active: 0, list: [] }
     };
     S.bills.forEach(function (b) {
       if (b.target_type === 'partner') {
@@ -796,6 +1022,19 @@
       }
     });
     out.lesson.count = S.members.filter(function (m) { return m.kind === 'lesson' && m.status === 'active'; }).length;
+    /* 4층 연습실 월회원 — 월 회비 납부가 요약 예상 매출·입금 현황에 바로 연동됩니다. */
+    var rm = roomSummary(S.month);
+    out.room = rm;
+    out.total += rm.expected;
+    out.paid += rm.paid; out.paidCount += rm.paidCount;
+    out.unpaid += rm.unpaid; out.unpaidCount += rm.unpaidCount;
+    rm.list.forEach(function (x) {
+      if (x.status === 'paid') return;
+      out.unpaidList.push({
+        key: 'room:' + x.member.id, target_type: 'room', target_id: x.member.id, name: x.member.name,
+        type: 'room', amount: x.fee, status: 'unpaid', detail: { room: true, month: S.month, scoreActive: false }
+      });
+    });
     out.unpaidList.sort(function (a, b) { return b.amount - a.amount; });
     return out;
   }
@@ -830,6 +1069,7 @@
     } else if (S.tab === 'summary') { body = renderSummary(); }
     else if (S.tab === 'partners') { body = renderPartners(); }
     else if (S.tab === 'members') { body = renderMembersTab(); }
+    else if (S.tab === 'room') { body = renderRoom(); }
     else if (S.tab === 'requests') { body = renderRequests(); }
     else if (S.tab === 'settings') { body = renderSettings(); }
     else if (S.tab === 'our') {
@@ -930,6 +1170,7 @@
     h += bline('d-academy', '학원', sm.academy.places + '곳 · ' + sm.academy.mem + '명', sm.academy.amount);
     h += bline('d-instructor', '제휴 강사 연습실 임대료', '제자 ' + sm.instructor.mem + '명 · 강사료 정산 ' + won(sm.instructor.pay), sm.instructor.amount);
     h += bline('d-personal', '개인 악보회원', sm.personal.count + '명', sm.personal.amount);
+    h += bline('d-room', '4층 연습실 월회원', '완납 ' + sm.room.paidCount + '/' + sm.room.count + '명 · 악보권한 활성 ' + sm.room.active + '명', sm.room.expected);
     h += '<div class="bl zero"><span class="bdot d-lesson"></span><span class="bl-n">레슨회원 <i>' + sm.lesson.count + '명</i></span><b>무료</b></div>';
     h += '<div class="totline"><span>합계</span><b>' + won(sm.total) + '</b></div></section>';
     h += '<section class="card" id="summaryStatus"><h2 class="ct">입금 현황</h2>' +
@@ -941,6 +1182,14 @@
     h += '<section class="sec"><div class="sec-h"><h2>미입금 목록</h2><span class="cnt">' + sm.unpaidList.length + '건</span></div>';
     if (!sm.unpaidList.length) h += '<div class="empty">미입금 내역이 없습니다.</div>';
     sm.unpaidList.forEach(function (b) {
+      if (b.target_type === 'room') {
+        h += '<div class="ubill" data-room-bill="' + b.target_id + '"><div class="u-main"><div class="u-name"><span class="tag t-room">4층 연습실</span>' + esc(b.name) + '</div>' +
+          '<div class="u-sub">월 연습실 회비 · 미납이면 악보 권한 중지</div></div>' +
+          '<div class="u-right"><b>' + won(b.amount) + '</b>' +
+          (S.profile.role === 'owner' ? '<button class="btn sm" data-act="room-pay" data-id="' + b.target_id + '" data-month="' + S.month + '" data-to="paid">완납 처리</button>' : '') +
+          '</div></div>';
+        return;
+      }
       var sub = b.target_type === 'partner'
         ? (b.type === 'instructor' ? '연습실 임대료 · 제자 ' + num0(b.detail && b.detail.count) + '명' : TYPE_LABEL[b.type] + ' · 청구 ' + num0(b.detail && b.detail.count) + '명')
         : '개인 악보회원';
@@ -1170,7 +1419,7 @@
       lessons.forEach(function (m) {
         var st = memberState(m);
         h += '<div class="mrow" data-act="edit-member" data-id="' + m.id + '" data-mem="' + m.id + '">' +
-          '<div class="mm"><div class="mm-name">' + esc(m.name) + ' ' + stateBadge(st) + '</div>' +
+          '<div class="mm"><div class="mm-name">' + esc(m.name) + ' ' + stateBadge(st) + (m.is_room_member ? ' <span class="tag t-room">4층 연습실</span>' : '') + '</div>' +
           '<div class="mm-sub">' + esc(m.phone || '연락처 없음') + (m.note ? ' · ' + esc(m.note) : '') + '</div></div>' +
           '<div class="m-act"><span class="tag t-free">무료</span></div></div>';
       });
@@ -1304,7 +1553,7 @@
     h += '<p class="hint">드럼 패드·리듬·필인 연습과 악보 아카이브는 JDrum 본체 웹앱에서 사용합니다.</p>';
     h += '<a class="btn wide" href="' + JDRUM_URL + '" target="_blank" rel="noopener" id="jdrumLink">JDrum 본체 웹앱 열기 ↗</a>';
     if (demo) h += '<div class="btnrow"><button class="btn ghost" data-act="ask-reset-demo">체험 데이터 초기화</button></div>';
-    h += '<p class="fld-note" style="margin-top:12px">JDrum 관리자 · 협력사 웹앱 v1.0 · GitHub Pages 정적 배포 · <a class="link" href="supabase/schema.sql" target="_blank" rel="noopener">schema.sql 보기</a></p>';
+    h += '<p class="fld-note" style="margin-top:12px">JDrum 관리자 · 협력사 웹앱 v1.1 · GitHub Pages 정적 배포 · <a class="link" href="supabase/schema.sql" target="_blank" rel="noopener">schema.sql 보기</a> · <a class="link" href="supabase/migration_practice_room.sql" target="_blank" rel="noopener">migration_practice_room.sql 보기</a></p>';
     h += '</section>';
     return h;
   }
@@ -1332,6 +1581,279 @@
     return h;
   }
 
+  /* ═════════════════════════ 렌더: 4층 연습실 (owner · sub_admin) ═════════════════════════ */
+  function renderRoom() {
+    var role = S.profile.role, isOwner = role === 'owner';
+    if (!S.roomMonth) S.roomMonth = S.month;
+    if (!S.roomDate) S.roomDate = ymd(new Date());
+    var month = S.roomMonth;
+    var rm = roomSummary(month);
+    var h = '<h1 class="pt">4층 연습실</h1><p class="ps">월회원 예약 · 월별 회비 납부 → 악보 권한 자동 연동</p>';
+    if (S.roomMissing) {
+      h += '<div class="hintbox warn" id="roomMissingNote"><b>4층 연습실 DB(migration_practice_room.sql) 실행 필요</b><br>' +
+        'Supabase SQL Editor에서 <b>supabase/migration_practice_room.sql</b>을 실행한 뒤 새로고침해 주세요. ' +
+        '<a class="link" href="supabase/migration_practice_room.sql" target="_blank" rel="noopener">migration_practice_room.sql 보기</a></div>';
+    }
+
+    /* ── ① 월회원 · 월별 회비 납부 (원탭 완납/미납) ── */
+    h += '<section class="card" id="roomMemberCard">';
+    h += '<div class="roombar" id="roomMonthBar">' +
+      '<button class="btn pill" data-act="room-month" data-delta="-1" aria-label="이전 달">◀</button>' +
+      '<b class="roommonth" id="roomMonthLabel">' + fmtMonth(month) + '</b>' +
+      '<button class="btn pill" data-act="room-month" data-delta="1" aria-label="다음 달">▶</button>' +
+      (month !== S.month ? '<button class="btn pill" data-act="room-month" data-delta="0">이번 달</button>' : '') +
+      '</div>';
+    h += '<h2 class="ct">월회원 · 월 회비 <span class="cnt">' + rm.count + '명' + (isOwner ? ' · 예상 ' + won(rm.expected) : '') + '</span></h2>';
+    h += '<div class="room-sum" id="roomPaySummary">' +
+      '<div class="stat ok"><span class="q">완납</span><b>' + rm.paidCount + '명</b><span class="s-amt">' + (isOwner ? won(rm.paid) : '납부 완료') + '</span></div>' +
+      '<div class="stat red"><span class="q">미납</span><b>' + rm.unpaidCount + '명</b><span class="s-amt">' + (isOwner ? won(rm.unpaid) : '납부 전') + '</span></div>' +
+      '<div class="stat"><span class="q">악보 권한 활성</span><b>' + rm.active + '명</b><span class="s-amt">완납 시 자동 활성</span></div>' +
+      '</div>';
+    if (!rm.list.length) h += '<div class="empty sm">' + fmtMonth(month) + ' 기준 4층 연습실 월회원이 없습니다.</div>';
+    else {
+      h += '<div class="mlist" id="roomMemberList">';
+      rm.list.forEach(function (x) {
+        var m = x.member;
+        var paid = x.status === 'paid';
+        var active = x.scoreActive && paid;
+        var period = (m.room_start_date || m.room_end_date)
+          ? ' · 등록 ' + esc(String(m.room_start_date || '').slice(0, 10)) + ' ~ ' + esc(String(m.room_end_date || '').slice(0, 10)) : '';
+        h += '<div class="mrow room-row" data-room-member="' + m.id + '" data-pay="' + x.status + '" data-score="' + (active ? 'active' : 'off') + '">' +
+          '<div class="mm"' + (isOwner ? ' data-act="edit-roommember" data-id="' + m.id + '" role="button" tabindex="0"' : '') + '>' +
+          '<div class="mm-name">' + esc(m.name) +
+          '<span class="badge score-badge ' + (active ? 'b-active' : 'b-paused') + '" data-score-badge="' + (active ? 'active' : 'off') + '">악보 권한 ' + (active ? '활성' : '중지') + '</span>' +
+          (!isOwner ? '<span class="badge ' + (paid ? 'b-active' : 'b-expired') + '">' + (paid ? '완납' : '미납') + '</span>' : '') +
+          '</div>' +
+          '<div class="mm-sub">' + esc(m.phone || '연락처 없음') + ' · 이번 주 ' + roomWeekCount(m.name, S.roomDate) + '/5회' + period + '</div>' +
+          (isOwner ? '<div class="mm-fee">월 ' + won(x.fee) + ' · ' + (paid ? (x.payment && x.payment.paid_at ? esc(fmtDT(x.payment.paid_at)) + ' 완납' : '완납') : '미납') + '</div>' : '') +
+          '</div>';
+        if (isOwner) {
+          h += '<div class="m-act"><button class="btn pill room-pay-toggle ' + (paid ? 'is-paid' : 'is-unpaid') + '" data-act="room-pay" data-id="' + m.id + '" data-month="' + month + '" data-to="' + (paid ? 'unpaid' : 'paid') + '" aria-pressed="' + (paid ? 'true' : 'false') + '">' + (paid ? '완납 ✓' : '미납 · 완납') + '</button></div>';
+        }
+        h += '</div>';
+      });
+      h += '</div>';
+    }
+    if (isOwner) h += '<button class="btn plus" data-act="add-roommember">+ 월회원 추가</button>';
+    h += '<p class="hint">완납을 누르면 이번 달 <b>악보 권한</b>이 바로 활성, 미납이면 중지됩니다. 요약 탭 예상 매출·미입금에도 즉시 반영됩니다.</p>';
+    h += '</section>';
+
+    /* ── ② 예약 (날짜별 리스트 · 추가/수정/삭제) ── */
+    var date = S.roomDate;
+    var monthBookings = (S.roomBookings || []).filter(function (b) { return String(b.booking_date).slice(0, 7) === month; });
+    var dBookings = (S.roomBookings || []).filter(function (b) {
+      return String(b.booking_date).slice(0, 10) === date && (S.roomFilter === 'all' || b.room === S.roomFilter);
+    }).sort(function (a, b) { return num0(a.start_min) - num0(b.start_min); });
+    h += '<section class="card" id="roomBookingCard"><h2 class="ct">예약 <span class="cnt">' + fmtMonth(month) + ' ' + monthBookings.length + '건</span></h2>';
+    h += '<div class="roombar" id="roomDateBar">' +
+      '<button class="btn pill" data-act="room-date" data-delta="-1" aria-label="이전 날">◀</button>' +
+      '<input type="date" class="datein" id="roomDate" value="' + esc(date) + '" aria-label="예약 날짜">' +
+      '<span class="roomdow">' + dowLabel(date) + '요일</span>' +
+      '<button class="btn pill" data-act="room-date" data-delta="1" aria-label="다음 날">▶</button>' +
+      '<button class="btn pill" data-act="room-date" data-delta="0">오늘</button>' +
+      '</div>';
+    h += '<div class="chips" id="roomFilterChips">' + [['all', '전체 방']].concat(ROOM_ORDER.map(function (r) { return [r, ROOM_META[r].short]; })).map(function (f) {
+      return '<button class="chip" data-act="room-filter" data-f="' + f[0] + '" aria-pressed="' + (S.roomFilter === f[0] ? 'true' : 'false') + '">' + f[1] + '</button>';
+    }).join('') + '</div>';
+    if (!dBookings.length) h += '<div class="empty sm" id="roomBookingEmpty">' + esc(date) + ' (' + dowLabel(date) + ') 예약이 없습니다.</div>';
+    else {
+      h += '<div class="blist" id="roomBookingList">';
+      dBookings.forEach(function (b) {
+        var mins = num0(b.end_min) - num0(b.start_min);
+        var pcls = b.pay_status === 'paid' ? 'pay-paid' : (b.pay_status === 'unpaid' ? 'pay-unpaid' : 'pay-pending');
+        var ptxt = b.pay_status === 'member' ? '월회원 차감' : (b.pay_status === 'paid' ? '결제완료 ' + won(b.amount) : '미결제 ' + won(b.amount));
+        var stTag = b.status === 'cancelled' ? 't-excl' : (b.status === 'completed' ? 't-done' : 't-waiting');
+        var meta = [b.phone, b.pay_method, b.memo].filter(Boolean).map(function (x) { return esc(x); }).join(' · ');
+        h += '<div class="brow2" data-booking="' + esc(b.id) + '" data-room="' + esc(b.room) + '" data-status="' + esc(b.status || 'reserved') + '">' +
+          '<div class="b-main"><div class="b-time">' + minLabel(b.start_min) + '~' + minLabel(b.end_min) + ' <i>' + durLabel(mins) + '</i> · ' + esc((ROOM_META[b.room] || { short: b.room }).short) + '</div>' +
+          '<div class="b-name">' + esc(b.booker_name || '(이름 없음)') + ' <span class="pay ' + pcls + '">' + ptxt + '</span> <span class="tag ' + stTag + '">' + (ROOM_STATUS[b.status] || '예약') + '</span></div>' +
+          (meta ? '<div class="b-meta">' + meta + '</div>' : '') + '</div>' +
+          '<div class="b-act"><button class="btn pill" data-act="edit-booking" data-id="' + esc(b.id) + '">수정</button></div>' +
+          '</div>';
+      });
+      h += '</div>';
+    }
+    h += '<button class="btn plus" data-act="add-booking">+ 예약 추가</button>';
+    h += '<p class="hint">드럼 1·2·3번 방 · 패드 연습실 · 보컬·색소폰 연습실 — 월회원은 <b>월회원 차감</b>, 시간제는 1시간반 20,000원 · 2시간 30,000원.</p>';
+    h += '</section>';
+    return h;
+  }
+
+  /* ── 예약 시트 ── */
+  function optList(from, to, step, selected) {
+    var out = '';
+    for (var m = from; m <= to; m += step) {
+      out += '<option value="' + m + '"' + (Number(selected) === m ? ' selected' : '') + '>' + minLabel(m) + '</option>';
+    }
+    return out;
+  }
+  function bookingPreviewText(s, e, amt, st) {
+    var mins = Math.max(30, num0(e) - num0(s));
+    var price = st === 'member' ? '월회원 차감 (0원)' : won(amt);
+    return '<b>' + durLabel(mins) + '</b> · ' + minLabel(num0(s)) + '~' + minLabel(num0(e)) + ' · ' + price;
+  }
+  function updateBookingPreview() {
+    var el = document.getElementById('bookingPreview'); if (!el) return;
+    var s = Number(val('f-bstart')), e = Number(val('f-bend'));
+    var amount = Number(String(val('f-bamount') || '').replace(/[^0-9]/g, '')) || 0;
+    el.innerHTML = bookingPreviewText(s, e, amount, val('f-bpay'));
+  }
+  function applyBookingPreset(preset) {
+    var sEl = document.getElementById('f-bstart'), eEl = document.getElementById('f-bend');
+    var aEl = document.getElementById('f-bamount'), pEl = document.getElementById('f-bpay');
+    if (!sEl || !eEl) return;
+    var s = Number(sEl.value) || 840;
+    if (preset === 'member90') { eEl.value = String(Math.min(1380, s + 90)); if (aEl) aEl.value = '0'; if (pEl) pEl.value = 'member'; }
+    else if (preset === 'hourly90') { eEl.value = String(Math.min(1380, s + 90)); if (aEl) aEl.value = '20000'; if (pEl) pEl.value = 'unpaid'; }
+    else if (preset === 'hourly120') { eEl.value = String(Math.min(1380, s + 120)); if (aEl) aEl.value = '30000'; if (pEl) pEl.value = 'unpaid'; }
+    updateBookingPreview();
+  }
+  function applyBookingMemberChoice(memberId) {
+    var nameEl = document.getElementById('f-bname'), phoneEl = document.getElementById('f-bphone');
+    var aEl = document.getElementById('f-bamount'), pEl = document.getElementById('f-bpay');
+    if (memberId) {
+      var m = findById(S.members, memberId);
+      if (m) {
+        if (nameEl) nameEl.value = m.name || '';
+        if (phoneEl) phoneEl.value = m.phone || '';
+        if (aEl) aEl.value = '0';
+        if (pEl) pEl.value = 'member';
+      }
+    } else {
+      if (aEl) aEl.value = '20000';
+      if (pEl) pEl.value = 'unpaid';
+    }
+    updateBookingPreview();
+  }
+  function sheetBookingHtml() {
+    var s = S.sheet;
+    var b = null;
+    (S.roomBookings || []).forEach(function (x) { if (x.id === s.id) b = x; });
+    var editing = !!b;
+    var d = b || {
+      room: (S.roomFilter !== 'all' ? S.roomFilter : 'r1'), booking_date: S.roomDate || ymd(new Date()),
+      start_min: 840, end_min: 960, member_id: null, booker_name: '', phone: '',
+      amount: 20000, pay_status: 'unpaid', status: 'reserved', memo: ''
+    };
+    var activeMembers = roomMembersAll().filter(function (m) { return m.status !== 'paused'; })
+      .sort(function (a, b2) { return String(a.name || '').localeCompare(String(b2.name || ''), 'ko'); });
+    var h = '<div class="sheet-h"><h2>' + (editing ? '연습실 예약 수정' : '연습실 예약 추가') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+    h += '<form data-form="booking" data-id="' + (editing ? esc(b.id) : '') + '" novalidate>';
+    h += '<div class="fld-row"><label class="fld"><span>연습실</span><select id="f-broom">' + ROOM_ORDER.map(function (r) {
+      return '<option value="' + r + '"' + (d.room === r ? ' selected' : '') + '>' + ROOM_META[r].label + '</option>';
+    }).join('') + '</select></label>' +
+      '<label class="fld"><span>날짜</span><input id="f-bdate" type="date" value="' + esc(String(d.booking_date).slice(0, 10)) + '"></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>시작</span><select id="f-bstart">' + optList(540, 1350, 30, d.start_min) + '</select></label>' +
+      '<label class="fld"><span>종료</span><select id="f-bend">' + optList(570, 1380, 30, d.end_min) + '</select></label></div>';
+    h += '<div class="fld"><span>빠른 선택</span><div class="quickfees" id="bookingPresets">' +
+      '<button type="button" data-act="booking-preset" data-preset="member90">월회원 90분</button>' +
+      '<button type="button" data-act="booking-preset" data-preset="hourly90">1시간반 20,000</button>' +
+      '<button type="button" data-act="booking-preset" data-preset="hourly120">2시간 30,000</button></div></div>';
+    h += '<label class="fld"><span>월회원 연결</span><select id="f-bmember"><option value="">비회원(시간제)</option>' + activeMembers.map(function (m) {
+      return '<option value="' + m.id + '"' + (d.member_id === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+    }).join('') + '</select></label>';
+    h += '<div class="fld-row"><label class="fld"><span>예약자 이름</span><input id="f-bname" autocomplete="off" placeholder="예: 홍길동" value="' + esc(d.booker_name || '') + '"></label>' +
+      '<label class="fld"><span>연락처</span><input id="f-bphone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" value="' + esc(d.phone || '') + '"></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>요금 (원)</span><input id="f-bamount" inputmode="numeric" autocomplete="off" value="' + esc(String(num0(d.amount))) + '"></label>' +
+      '<label class="fld"><span>결제 상태</span><select id="f-bpay">' + [['member', '월회원 차감'], ['paid', '결제완료'], ['unpaid', '미결제']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (d.pay_status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>예약 상태</span><select id="f-bstatus">' + ['reserved', 'completed', 'cancelled'].map(function (k) {
+      return '<option value="' + k + '"' + ((d.status || 'reserved') === k ? ' selected' : '') + '>' + ROOM_STATUS[k] + '</option>';
+    }).join('') + '</select></label>' +
+      '<label class="fld"><span>메모 (선택)</span><input id="f-bmemo" autocomplete="off" placeholder="예: 계좌이체 · 전화 예약" value="' + esc(d.memo || '') + '"></label></div>';
+    h += '<div class="preview" id="bookingPreview">' + bookingPreviewText(d.start_min, d.end_min, d.amount, d.pay_status) + '</div>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (editing ? '예약 저장' : '예약 등록') + '</button></form>';
+    if (editing && S.profile.role === 'owner') h += '<div class="btnrow"><button class="btn danger" type="button" data-act="ask-delete-booking" data-id="' + esc(b.id) + '">예약 삭제</button></div>';
+    if (editing && S.profile.role !== 'owner') h += '<p class="fld-note" style="margin-top:8px">예약 삭제는 메인 관리자만 할 수 있습니다. 필요 없으면 상태를 ‘취소’로 바꿔 저장하세요.</p>';
+    return h;
+  }
+
+  /* ── 4층 연습실 월회원 시트 ── */
+  function sheetRoomMemberHtml() {
+    var s = S.sheet;
+    var m = s.id ? findById(S.members, s.id) : null;
+    var editing = !!m;
+    var month = S.roomMonth || S.month;
+    var d = m || { name: '', phone: '', room_fee: ROOM_FEE_DEFAULT, room_start_date: month + '-01', room_end_date: monthLastDay(month), note: '' };
+    var h = '<div class="sheet-h"><h2>' + (editing ? '4층 연습실 월회원 수정' : '4층 연습실 월회원 추가') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+    h += '<form data-form="roommember" data-id="' + (editing ? m.id : '') + '" novalidate>';
+    h += '<div class="fld-row"><label class="fld"><span>이름</span><input id="f-rname" autocomplete="off" placeholder="예: 홍길동" value="' + esc(d.name || '') + '"></label>' +
+      '<label class="fld"><span>연락처</span><input id="f-rphone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" value="' + esc(d.phone || '') + '"></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>월 회비 (원)</span><input id="f-rfee" inputmode="numeric" autocomplete="off" value="' + esc(String(num0(d.room_fee !== undefined && d.room_fee !== null ? d.room_fee : ROOM_FEE_DEFAULT))) + '"></label>' +
+      '<label class="fld"><span>등록 시작일</span><input id="f-rstart" type="date" value="' + esc(String(d.room_start_date || (month + '-01')).slice(0, 10)) + '"></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>등록 종료일</span><input id="f-rend" type="date" value="' + esc(String(d.room_end_date || monthLastDay(month)).slice(0, 10)) + '"></label>' +
+      '<label class="fld"><span>메모 (선택)</span><input id="f-rnote" autocomplete="off" placeholder="예: 주 5회 · 90분" value="' + esc(d.note || '') + '"></label></div>';
+    h += '<p class="hint">저장하면 이 회원은 <b>4층 연습실 월회원</b>으로 표시되고 월 회비 완납/미납을 체크할 수 있습니다. 완납 시 해당 달 악보 권한이 활성됩니다.</p>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (editing ? '저장' : '월회원 등록') + '</button></form>';
+    if (editing) {
+      h += '<div class="btnrow"><button class="btn ghost" type="button" data-act="toggle-member" data-id="' + m.id + '">' + (m.status === 'paused' ? '활동으로 복귀' : '휴회로 전환') + '</button>' +
+        (S.profile.role === 'owner' ? '<button class="btn danger" type="button" data-act="ask-delete-member" data-id="' + m.id + '">삭제</button>' : '') + '</div>';
+      if (S.profile.role !== 'owner') h += '<p class="fld-note" style="margin-top:8px">데이터 삭제는 메인 관리자만 할 수 있습니다.</p>';
+    }
+    return h;
+  }
+
+  async function submitBooking(form) {
+    var id = form.dataset.id || null;
+    var date = val('f-bdate');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return failSheet('날짜를 선택하세요.');
+    var sMin = Number(val('f-bstart')), eMin = Number(val('f-bend'));
+    if (!(eMin > sMin)) return failSheet('종료 시간은 시작 시간보다 늦어야 합니다.');
+    var room = val('f-broom') || 'r1';
+    var memberId = val('f-bmember') || null;
+    var name = val('f-bname').trim();
+    if (memberId && !name) { var mm = findById(S.members, memberId); if (mm) name = mm.name; }
+    if (!name) return failSheet('예약자 이름을 입력하세요.');
+    var clash = null;
+    (S.roomBookings || []).forEach(function (b) {
+      if (clash || b.id === id) return;
+      if (b.status === 'cancelled') return;
+      if (String(b.booking_date).slice(0, 10) !== date || b.room !== room) return;
+      if (num0(b.start_min) < eMin && num0(b.end_min) > sMin) clash = b;
+    });
+    if (clash) {
+      return failSheet('같은 방 같은 시간에 이미 예약이 있습니다: ' + (clash.booker_name || '예약') + ' (' + minLabel(clash.start_min) + '~' + minLabel(clash.end_min) + ')');
+    }
+    var payStatus = val('f-bpay') || 'unpaid';
+    var amount = Number(String(val('f-bamount') || '').replace(/[^0-9]/g, ''));
+    if (!isFinite(amount) || amount < 0) amount = 0;
+    if (payStatus === 'member') amount = 0;
+    var data = {
+      booking_date: date, start_min: sMin, end_min: eMin, room: room, member_id: memberId, booker_name: name,
+      phone: val('f-bphone').trim(), amount: Math.round(amount), pay_status: payStatus,
+      pay_method: payStatus === 'member' ? '월회원' : '', status: val('f-bstatus') || 'reserved', memo: val('f-bmemo').trim()
+    };
+    S.roomDate = date; S.roomMonth = date.slice(0, 7);
+    var res = await opSaveBooking(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(id ? '예약을 저장했습니다.' : '연습실 예약을 등록했습니다.');
+  }
+
+  async function submitRoomMember(form) {
+    if (S.mode === 'supa' && S.roomMissing) return failSheet('4층 연습실 DB(migration_practice_room.sql) 실행 후 사용할 수 있습니다.');
+    if (S.profile.role !== 'owner') return failSheet('권한이 없습니다.');
+    var id = form.dataset.id || null;
+    var name = val('f-rname').trim();
+    if (!name) return failSheet('이름을 입력하세요.');
+    var fee = Number(String(val('f-rfee') || '').replace(/[^0-9]/g, ''));
+    if (!isFinite(fee) || fee < 0) fee = 0;
+    var start = val('f-rstart') || null, end = val('f-rend') || null;
+    if (start && end && end < start) return failSheet('등록 종료일은 시작일보다 빠를 수 없습니다.');
+    var data = {
+      name: name, phone: val('f-rphone').trim(), note: val('f-rnote').trim(),
+      is_room_member: true, room_fee: Math.round(fee), room_start_date: start, room_end_date: end
+    };
+    if (!id) data.kind = 'lesson';
+    var res = await opSaveMember(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(id ? '4층 연습실 월회원 정보를 저장했습니다.' : '4층 연습실 월회원을 등록했습니다.');
+  }
+
   /* ═════════════════════════ 감사 로그 문구 ═════════════════════════ */
   function parseObj(x) {
     if (!x) return null;
@@ -1341,6 +1863,23 @@
   function auditText(a) {
     var after = parseObj(a.after_json), before = parseObj(a.before_json);
     var table = a.target_table || '';
+    if (table === 'practice_room_payments') {
+      var row = after || before || {};
+      var pm = findById(S.members, row.member_id);
+      var pn = pm ? pm.name : '4층 연습실 회원';
+      if (a.action === 'update' || a.action === 'insert') {
+        if (row.status === 'paid') return '‘' + pn + '’ 님 ' + fmtMonth(row.month) + ' 4층 연습실 회비를 완납 처리했습니다 (악보 권한 활성)';
+        return '‘' + pn + '’ 님 ' + fmtMonth(row.month) + ' 4층 연습실 회비를 미납으로 되돌렸습니다 (악보 권한 중지)';
+      }
+      return '4층 연습실 회비 기록을 정리했습니다';
+    }
+    if (table === 'practice_room_bookings') {
+      var br = after || before || {};
+      var bm = (br.booking_date ? String(br.booking_date).slice(5, 10) + ' ' : '') + (br.start_min != null ? minLabel(br.start_min) + '~' + minLabel(br.end_min) + ' ' : '');
+      if (a.action === 'insert') return '4층 연습실 예약(' + bm + (br.booker_name || '') + ')을 추가했습니다';
+      if (a.action === 'delete') return '4층 연습실 예약(' + bm + (br.booker_name || '') + ')을 삭제했습니다';
+      return '4층 연습실 예약(' + bm + ')을 수정했습니다';
+    }
     if (table === 'payments') {
       var row = after || before || {};
       var who = '';
@@ -1395,6 +1934,8 @@
     else if (s.type === 'pmember') inner = sheetPMemberHtml();
     else if (s.type === 'member') inner = sheetMemberHtml();
     else if (s.type === 'request') inner = sheetRequestHtml();
+    else if (s.type === 'booking') inner = sheetBookingHtml();
+    else if (s.type === 'roommember') inner = sheetRoomMemberHtml();
     else if (s.type === 'confirm') inner = sheetConfirmHtml();
     root.innerHTML = '<div class="backdrop" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true">' + inner + '</div>';
     document.documentElement.classList.add('sheet-open');
@@ -1656,6 +2197,7 @@
         if (S.mode !== 'demo' || !ROLE_META[nr]) return;
         try { localStorage.setItem(LS.ROLE, nr); } catch (err) {}
         S.sheet = null; S.detailPartnerId = null; S.tab = TABS_BY_ROLE[nr][0]; S.filter = 'all';
+        S.roomMonth = S.month; S.roomDate = ymd(new Date()); S.roomFilter = 'all';
         loadDemoIntoState();
         render();
         window.scrollTo(0, 0);
@@ -1749,6 +2291,12 @@
           if (r3.error) return toast('삭제 실패: ' + r3.error);
           toast('회원을 삭제했습니다.'); return;
         }
+        if (k === 'delete-booking') {
+          S.sheet = null;
+          var r4 = await opDeleteBooking(cid);
+          if (r4.error) return toast('삭제 실패: ' + r4.error);
+          toast('예약을 삭제했습니다.'); return;
+        }
         return;
       }
       if (act === 'ask-reset-demo') {
@@ -1769,6 +2317,53 @@
         return;
       }
       if (act === 'add-request') { openSheet({ type: 'request' }); return; }
+      /* ── 4층 연습실 ── */
+      if (act === 'room-month') {
+        var rDelta = el.getAttribute('data-delta');
+        S.roomMonth = (rDelta === '0') ? S.month : monthAdd(S.roomMonth || S.month, Number(rDelta) || 0);
+        S.sheet = null; render(); return;
+      }
+      if (act === 'room-date') {
+        var rdd = el.getAttribute('data-delta');
+        S.roomDate = (rdd === '0') ? ymd(new Date()) : shiftDate(S.roomDate || ymd(new Date()), Number(rdd) || 0);
+        render(); return;
+      }
+      if (act === 'room-filter') { S.roomFilter = el.getAttribute('data-f') || 'all'; render(); return; }
+      if (act === 'add-booking') { openSheet({ type: 'booking', id: null }); return; }
+      if (act === 'edit-booking') { openSheet({ type: 'booking', id: id }); return; }
+      if (act === 'ask-delete-booking') {
+        if (role !== 'owner') return;
+        var bkd = null;
+        (S.roomBookings || []).forEach(function (x) { if (x.id === id) bkd = x; });
+        if (!bkd) return;
+        openSheet({ type: 'confirm', kind: 'delete-booking', id: id, title: '예약 삭제', okLabel: '삭제',
+          msg: '<b>' + esc(String(bkd.booking_date).slice(0, 10)) + ' ' + minLabel(bkd.start_min) + '~' + minLabel(bkd.end_min) + '</b> ' + esc(bkd.booker_name || '') + ' 예약을 삭제합니다. 되돌릴 수 없습니다.' });
+        return;
+      }
+      if (act === 'booking-preset') { applyBookingPreset(el.getAttribute('data-preset')); return; }
+      if (act === 'add-roommember') {
+        if (role !== 'owner') return;
+        if (S.mode === 'supa' && S.roomMissing) return toast('4층 연습실 DB(migration_practice_room.sql) 실행 후 사용할 수 있습니다.');
+        openSheet({ type: 'roommember', id: null }); return;
+      }
+      if (act === 'edit-roommember') {
+        if (role !== 'owner') return;
+        openSheet({ type: 'roommember', id: id }); return;
+      }
+      if (act === 'room-pay') {
+        if (role !== 'owner') return;
+        var rMem = findById(S.members, id);
+        if (!rMem) return;
+        if (S.mode === 'supa' && S.roomMissing) return toast('4층 연습실 DB(migration_practice_room.sql) 실행 후 사용할 수 있습니다.');
+        var rMonth = el.getAttribute('data-month') || S.roomMonth || S.month;
+        var rTo = el.getAttribute('data-to') === 'paid' ? 'paid' : 'unpaid';
+        var rPay = await opRoomPay(rMem, rMonth, rTo);
+        if (rPay.error) return toast('처리 실패: ' + rPay.error);
+        toast(rTo === 'paid'
+          ? '‘' + rMem.name + '’ 님 ' + fmtMonth(rMonth) + ' 회비를 완납 처리했습니다 · 악보 권한 활성.'
+          : '‘' + rMem.name + '’ 님 ' + fmtMonth(rMonth) + ' 회비를 미납으로 되돌렸습니다 · 악보 권한 중지.');
+        return;
+      }
       if (act === 'req-status') {
         if (role !== 'owner' && role !== 'sub_admin') return;
         var st = el.getAttribute('data-status');
@@ -1848,6 +2443,8 @@
       else if (kind === 'partner') await submitPartner(form);
       else if (kind === 'pmember') await submitPMember(form);
       else if (kind === 'member') await submitMember(form);
+      else if (kind === 'booking') await submitBooking(form);
+      else if (kind === 'roommember') await submitRoomMember(form);
       else if (kind === 'request') await submitRequest(form);
     } catch (err) {
       console.error(err);
@@ -1866,6 +2463,19 @@
       var v = Number(String(t.value || '').replace(/[^0-9]/g, ''));
       if (q) Array.prototype.forEach.call(q.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', Number(b.getAttribute('data-fee')) === v ? 'true' : 'false'); });
     }
+    if (t.id === 'f-bamount') updateBookingPreview();
+  });
+
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t) return;
+    if (t.id === 'roomDate') { if (t.value) { S.roomDate = t.value; render(); } return; }
+    if (t.id === 'f-bmember') { applyBookingMemberChoice(t.value || ''); return; }
+    if (t.id === 'f-bstart' || t.id === 'f-bend') {
+      var sEl = document.getElementById('f-bstart'), eEl = document.getElementById('f-bend');
+      if (sEl && eEl && Number(eEl.value) <= Number(sEl.value)) eEl.value = String(Math.min(1380, Number(sEl.value) + 90));
+      updateBookingPreview(); return;
+    }
+    if (t.id === 'f-bpay' || t.id === 'f-bamount') updateBookingPreview();
   });
 
   window.addEventListener('unhandledrejection', function (e) { console.error('[JDrum-admin] unhandled', e.reason); });

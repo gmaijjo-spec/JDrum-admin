@@ -1,5 +1,5 @@
 {
-  "total": 51,
+  "total": 68,
   "fail": 0,
   "results": [
     {
@@ -22,7 +22,7 @@
     },
     {
       "scenario": "S2-owner",
-      "step": "owner 로그인 → 요약 612,000원",
+      "step": "owner 로그인 → 요약 1,212,000원(4층 연습실 600,000 포함)",
       "pass": true,
       "detail": ""
     },
@@ -34,15 +34,15 @@
     },
     {
       "scenario": "S2-owner",
-      "step": "owner 5탭",
+      "step": "owner 6탭(4층 연습실 포함)",
       "pass": true,
-      "detail": "['summary', 'partners', 'members', 'requests', 'settings']"
+      "detail": "['summary', 'partners', 'members', 'room', 'requests', 'settings']"
     },
     {
       "scenario": "S2-owner",
-      "step": "입금 완료 39,000원 / 미입금 573,000원",
+      "step": "입금 완료 439,000원 / 미입금 773,000원",
       "pass": true,
-      "detail": "['39,000원', '573,000원']"
+      "detail": "['439,000원', '773,000원']"
     },
     {
       "scenario": "S2-owner",
@@ -70,9 +70,9 @@
     },
     {
       "scenario": "S3-서브",
-      "step": "sub_admin 3탭(요약·설정 없음)",
+      "step": "sub_admin 4탭(요약·설정 없음 · 4층 연습실 포함)",
       "pass": true,
-      "detail": "['partners', 'members', 'requests']"
+      "detail": "['partners', 'members', 'room', 'requests']"
     },
     {
       "scenario": "S3-서브",
@@ -196,9 +196,9 @@
     },
     {
       "scenario": "S7-DB미초기화",
-      "step": "스키마 실행 후 owner 로그인 → 요약 612,000원 복구",
+      "step": "스키마 실행 후 owner 로그인 → 요약 1,212,000원 복구",
       "pass": true,
-      "detail": "JD | JDrum 관리자 | 메인 | 로그아웃 | owner@test.kr · 메인 관리자 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 39,000원 | 미입금 (5건) | 573,000원 | 항목별 예상 매출 | 동호회"
+      "detail": "JD | JDrum 관리자 | 메인 | 로그아웃 | owner@test.kr · 메인 관리자 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 1,212,000원 | 입금 완료 | 439,000원 | 미입금 (7건) | 773,000원 | 항목별 예상 매출 | "
     },
     {
       "scenario": "S8-데모전환",
@@ -208,9 +208,9 @@
     },
     {
       "scenario": "S8-데모전환",
-      "step": "누르면 로그인 없이 데모 모드((데모) 배지·요약 612,000원)",
+      "step": "누르면 로그인 없이 데모 모드((데모) 배지·요약 1,212,000원)",
       "pass": true,
-      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 4"
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 1,212,000원 | 입금 완료"
     },
     {
       "scenario": "S8-데모전환",
@@ -238,15 +238,15 @@
     },
     {
       "scenario": "S9-데모바로가기",
-      "step": "사전 상태: 스텁 실전 로그인(요약 612,000원 · 배너 없음)",
+      "step": "사전 상태: 스텁 실전 로그인(요약 1,212,000원 · 배너 없음)",
       "pass": true,
       "detail": "JD\nJDrum 관리자\n메인\n로그아웃\nowner@test.kr · 메인 관리자"
     },
     {
       "scenario": "S9-데모바로가기",
-      "step": "?demo=1 → 로그인 없이 즉시 데모((데모) 배지·요약 612,000원)",
+      "step": "?demo=1 → 로그인 없이 즉시 데모((데모) 배지·요약 1,212,000원)",
       "pass": true,
-      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 46,000원 | 미입금 (4건) | 566,"
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 1,212,000원 | 입금 완료 | 446,000원 | 미입금 (6건) | 7"
     },
     {
       "scenario": "S9-데모바로가기",
@@ -301,6 +301,108 @@
       "step": "배너 버튼 → 실전 로그인 화면 복귀(데모 표시 제거)",
       "pass": true,
       "detail": "JD | JDrum 관리자 |  | 이메일과 비밀번호로 로그인하세요. |  | 이메일 | 비밀번호 |  | 로그인 |  | 연결된 Supabase: https://stub.supabase.co |  | 연결 해제하고 체험(데모) 모드로 보기"
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "owner 6탭(4층 연습실 포함)",
+      "pass": true,
+      "detail": "['summary', 'partners', 'members', 'room', 'requests', 'settings']"
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "요약 1,212,000원 · 입금 완료 439,000원 · 미입금 773,000원",
+      "pass": true,
+      "detail": "['1,212,000원', '439,000원', '773,000원']"
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "월회원 6명 · 완납 4/미납 2 · 악보 권한 활성 4",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "납부 원탭(upsert) → 완납 · 악보 권한 활성 배지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "스텁 DB 반영: practice_room_payments(m-r5, 2027-01)=paid",
+      "pass": true,
+      "detail": "['paid']"
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "요약 즉시 연동: 입금 완료 539,000원 · 미입금 673,000원",
+      "pass": true,
+      "detail": "['539,000원', '673,000원']"
+    },
+    {
+      "scenario": "S10-연습실",
+      "step": "미납으로 되돌리기 → unpaid · 악보 권한 중지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10-예약",
+      "step": "오늘 예약 2건(스텁)",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "scenario": "S10-예약",
+      "step": "예약 추가 → 3건 · 3번 방 행 · DB insert",
+      "pass": true,
+      "detail": "3"
+    },
+    {
+      "scenario": "S10-예약",
+      "step": "예약 수정 → 상태 이용완료(completed) DB update",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10-예약",
+      "step": "예약 삭제 → 2건 · DB delete",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S10-서브",
+      "step": "sub_admin 4탭(4층 연습실 포함)",
+      "pass": true,
+      "detail": "['partners', 'members', 'room', 'requests']"
+    },
+    {
+      "scenario": "S10-서브",
+      "step": "서브: 월회원 6명 · 완납/미납 배지 · 완납 체크 버튼 없음 · 회원 금액 미노출",
+      "pass": true,
+      "detail": "◀ | 2027년 1월 | ▶ | 월회원 · 월 회비 | 6명 | 완납 | 4명 | 납부 완료 | 미납 | 2명 | 납부 전 | 악보 권한 활성 | 4명 | 완납 시 자동 활성 | 연습실회원 01 | 악보 권한 활성 | 완납 | 010-0000-0301 · 이번 주 0/5회 · 등록 2"
+    },
+    {
+      "scenario": "S10-협력사",
+      "step": "partner_admin: 4층 연습실 탭 없음",
+      "pass": true,
+      "detail": "['our', 'bill', 'requests']"
+    },
+    {
+      "scenario": "S10-미적용",
+      "step": "마이그레이션 전: 앱 정상(요약 612,000원 · DB 초기화 안내 없음)",
+      "pass": true,
+      "detail": "612,000원"
+    },
+    {
+      "scenario": "S10-미적용",
+      "step": "연습실 탭에 migration_practice_room.sql 실행 필요 안내",
+      "pass": true,
+      "detail": "4층 연습실 |  | 월회원 예약 · 월별 회비 납부 → 악보 권한 자동 연동 |  | 4층 연습실 DB(migration_practice_room.sql) 실행 필요 | Supabase SQL Editor에서 supabase/migration_practice_room.sql을 실행한 뒤 새로고침해 주세"
+    },
+    {
+      "scenario": "S10-미적용",
+      "step": "마이그레이션 실행 후 새로고침 → 안내 사라진 로그인 화면",
+      "pass": true,
+      "detail": ""
     },
     {
       "scenario": "S9-콘솔",

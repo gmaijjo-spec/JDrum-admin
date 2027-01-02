@@ -6,6 +6,7 @@ JDrum 연습실의 **관리자(메인·서브)** 와 **협력사 회장님·제�
 - **JDrum 본체 웹앱**: https://gmaijjo-spec.github.io/JDrum/
 - **브랜드 표기**: `JDrum` / `JDrum 연습실` 만 사용합니다.
 - **구성**: `index.html` + `app.js` + `styles.css` (빌드 도구 0, 외부 의존 0 — Supabase 모드일 때만 `@supabase/supabase-js` CDN 로드)
+- **v1.1 (2단계)** — 상단/하단 탭에 **`4층 연습실`** 추가: 월회원 6명 예약(추가·수정·삭제) · 월별 납부 원탭 체크(완납 ↔ 미납) · 완납 시 **악보 권한(활성/중지)** 자동 연동 · `요약` 탭 예상 매출 즉시 반영. 스키마는 [`supabase/migration_practice_room.sql`](supabase/migration_practice_room.sql) · 적용 체크리스트는 [`docs/practice-room-integration.md`](docs/practice-room-integration.md).
 
 ---
 
@@ -60,6 +61,10 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 1. **프로젝트** — `https://nsmyphrgrxmpgsedvwvm.supabase.co` (Supabase 무료 플랜, `config.js`에 연결됨).
 2. **스키마 적용** — 좌측 **SQL Editor → New query** 에 이 저장소의 [`supabase/schema.sql`](supabase/schema.sql) 전체를 붙여넣고 **Run**.
    - 8개 테이블(`profiles`, `pricing_config`, `partners`, `partner_members`, `members`, `payments`, `score_requests`, `audit_logs`)과 RLS 정책 28개, 보호·감사 트리거, `jd_sync_payments()` 함수가 한 번에 만들어집니다.
+2-2. **4층 연습실 통합 마이그레이션(2단계)** — 같은 SQL Editor에서 [`supabase/migration_practice_room.sql`](supabase/migration_practice_room.sql) 전체를 실행합니다(여러 번 실행해도 안전).
+   - `members`에 `is_room_member`·`room_fee`·`room_start_date`·`room_end_date` 추가, `practice_room_bookings`·`practice_room_payments` 테이블, 악보 권한 함수 `jd_is_score_active(member_id, month)`·뷰 `v_practice_room_score_access`·`v_practice_room_members`, RLS·GRANT·감사 트리거, 월회원 6명·2027-01 납부(완납 4·미납 2)·12월 예약 3건 시드, `강해영`→`강혜영` 표기 정정.
+   - 월회원 전화번호는 공개 저장소에 넣지 않습니다 — git에서 제외된 로컬 파일 `supabase/_private_contacts.sql`을 바로 이어서 실행하세요(없어도 전화번호만 빈 채로 동작).
+   - 자세한 적용 후 체크리스트: [`docs/practice-room-integration.md`](docs/practice-room-integration.md)
 3. **계정 만들기** — **Authentication → Users → Add user** 로 이메일·비밀번호 계정을 만들고, `profiles` 행으로 권한을 지정합니다.
    - 메인 관리자(첫 `owner`) 1줄 SQL:
      ```sql
@@ -83,7 +88,12 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 
 | 기능 / 데이터 | 메인 관리자 `owner` | 서브 관리자 `sub_admin` | 협력사 회장님 `partner_admin` | 제휴 강사 `instructor_admin` |
 | --- | :---: | :---: | :---: | :---: |
-| 탭 구성 | 요약 · 협력사 · 개인·레슨 · 요청 큐 · 설정 | 협력사 · 개인·레슨 · 요청 큐 | 우리 회원 · 이번 달 청구 · 요청 큐 | 우리 제자 · 이번 달 정산 · 요청 큐 |
+| 탭 구성 | 요약 · 협력사 · 개인·레슨 · **4층 연습실** · 요청 큐 · 설정 | 협력사 · 개인·레슨 · **4층 연습실** · 요청 큐 | 우리 회원 · 이번 달 청구 · 요청 큐 | 우리 제자 · 이번 달 정산 · 요청 큐 |
+| **4층 연습실 예약** (조회·등록·수정) | **O** | **O** | X | X |
+| 4층 연습실 예약 삭제 | **O** | X (상태 ‘취소’로 변경) | X | X |
+| 4층 연습실 월회원 · 월 회비 **완납/미납 체크** | **O** | X (완납/미납 상태만 표시 · 금액 숨김) | X | X |
+| 4층 연습실 월회원 추가·수정 | **O** | X | X | X |
+| 4층 연습실 월회원 **악보 권한(활성/중지) 배지** | **O** | **O** | X | X |
 | **요약(총 매출 · 미입금 전체)** | **O** | X | X | X |
 | **요금 기준 · 계좌 안내 수정(설정)** | **O** | X | X | X |
 | **입금 최종 확정 / 취소** | **O** | X (요청만) | X (요청만) | X (요청만) |
@@ -129,9 +139,10 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 
 ## 6. 기능 요약
 
-- **요약 (owner)**: 이번 달 예상 매출(개인 + 동호회 + 학원 + 제휴 강사 연습실 임대료), 입금 완료 / 확인 요청 / 미입금 대기, 미입금 목록에서 바로 **입금 확정**
+- **요약 (owner)**: 이번 달 예상 매출(개인 + 동호회 + 학원 + 제휴 강사 연습실 임대료 + **4층 연습실 월회원**), 입금 완료 / 확인 요청 / 미입금 대기, 미입금 목록에서 바로 **입금 확정** · 4층 연습실은 **완납 처리**
 - **협력사**: 동호회(club) · 학원(academy) · 제휴 강사(instructor) 3유형, 유형 필터, 협력사 상세에서 이번 달 청구·정산 내역과 회원(제자) 관리
-- **개인·레슨**: 개인 악보회원 / 레슨회원 구분, 만료일·휴회, 입금 확정(owner) 또는 **입금 확인 요청**(sub_admin)
+- **개인·레슨**: 개인 악보회원 / 레슨회원 구분, 만료일·휴회, 입금 확정(owner) 또는 **입금 확인 요청**(sub_admin). 4층 연습실 월회원은 `4층 연습실` 태그로 표시
+- **4층 연습실 (owner·sub_admin)**: 월 이동(◀ ▶) · 월회원 6명 · **월별 납부 원탭 체크(완납 ↔ 미납)** → **악보 권한 활성/중지 배지**·요약 예상 매출 즉시 연동 · 날짜별 예약 리스트(방 필터·날짜 이동·추가·수정·삭제, 월회원 선택 시 이름·연락처 자동 채움, `월회원 90분`/`1시간반 20,000`/`2시간 30,000` 프리셋, 같은 방·같은 시간 겹침 거부) · 월회원 추가·수정·휴회
 - **요청 큐**: 곡 요청 등록·조회, `(예시)`·`(테스트)` 자동 채보 제외 규칙 안내·배지, 상태(대기/채보중/완료)·우선순위(높음/보통) 변경은 owner·sub_admin만
 - **설정 (owner)**: 요금 기준 수정 + **실시간 계산 예시표**, Supabase 연결 설정, 감사 로그(최근 30건), JDrum 본체 웹앱 바로가기, 체험 데이터 초기화(데모)
 
@@ -146,16 +157,20 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 ├── styles.css              # 모바일 우선 스타일 (라이트/다크)
 ├── config.js               # 배포 기본 Supabase 연결 — 실제 프로젝트 URL + 공개(sb_publishable_) 키
 ├── docs/
-│   └── supabase-setup-step.md  # 첫 실행 단계(schema.sql → 계정 → 첫 owner 1줄 SQL)
+│   ├── supabase-setup-step.md       # 첫 실행 단계(schema.sql → 계정 → 첫 owner 1줄 SQL)
+│   └── practice-room-integration.md # 4층 연습실 통합(2단계) 적용 체크리스트
 ├── manifest.json           # PWA 매니페스트
 ├── icons/                  # 앱 아이콘
 ├── supabase/
-│   └── schema.sql          # 8개 테이블 + RLS + 감사 로그 트리거 + 정산 공식 함수
+│   ├── schema.sql                  # 8개 테이블 + RLS + 감사 로그 트리거 + 정산 공식 함수
+│   ├── migration_practice_room.sql # 2단계: 4층 연습실 예약·월 회비·악보 권한(함수/뷰) + RLS + 시드
+│   └── _private_contacts.sql       # (git 제외·로컬 전용) 월회원 6명 전화번호
 ├── live_supabase_login.png # 라이브 로그인 화면 스크린샷(실제 Supabase 연결)
-├── screenshots/            # owner_summary.png · instructor_view.png · sub_admin_view.png
+├── screenshots/            # owner_summary.png · instructor_view.png · sub_admin_view.png · practice_room_tab.png · practice_room_summary.png
 └── qa/
     ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (데모 모드)
-    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·DB 미초기화·데모 전환) 스텁 검증
+    ├── qa_practice_room.py      # 4층 연습실 탭·예약·납부→악보 권한 연동 검증 (데모, 64항목)
+    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·4층 연습실·DB 미초기화·데모 전환) 스텁 검증
     └── qa_live.py               # 라이브 GitHub Pages 로그인 화면·데모 전환 실전 검증
     └── qa_live_demo.py          # 라이브 ?demo=1 바로가기·4역할 전환·배너 복귀 실전 검증
 ```
@@ -164,7 +179,7 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 
 ## 8. 보안·운영 원칙
 
-- 공개 페이지·소스 코드에 **실제 계좌번호, 개인 연락처, `service_role` 키를 넣지 않습니다.** 데모 데이터의 이름·전화번호는 모두 가상(`010-0000-000x`)입니다.
+- 공개 페이지·소스 코드에 **실제 계좌번호, 개인 연락처, `service_role` 키를 넣지 않습니다.** 데모 데이터의 이름·전화번호는 모두 가상(`010-0000-000x`)입니다. 4층 연습실 월회원 전화번호는 git에서 제외된 로컬 파일 `supabase/_private_contacts.sql`로만 실행합니다.
 - 프론트에는 **공개 키**(`sb_publishable_…` 또는 `anon public`)만 사용하며, 실제 권한 분리는 **DB RLS**가 강제합니다.
 - 앱은 URL·키 입력 시 `service_role`·`sb_secret_` 키를 감지해 저장을 거부합니다.
 - 모든 데이터 변경은 `audit_logs`에 자동 기록되어 메인 관리자가 **설정 → 감사 로그**에서 확인할 수 있습니다.
@@ -180,5 +195,6 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 | 스틱 음악학원 (academy) | 수강생 31명 활동 | 52,000원 (미입금) |
 | 원스틱 드럼레슨 (instructor) | 제자 6명 (15만×2 · 20만×2 · 25만×1 · 30만×1) | 임대료 500,000원 · 강사료 750,000원 (확인 요청) |
 | 개인 악보회원 4명 | 월 7,000원 | 28,000원 (2명 입금 완료) |
-| 레슨회원 2명 | 무료 | 0원 |
-| **합계** | | **612,000원** (입금 46,000 / 확인 요청 500,000 / 미입금 66,000) |
+| 레슨회원 2명 + **4층 연습실 월회원 6명** (목업, `연습실회원 01~06`) | 월 100,000원 | 600,000원 (완납 4명 400,000 · 미납 2명 200,000) |
+| **합계** | | **1,212,000원** (입금 446,000 / 확인 요청 500,000 / 미입금 266,000) |
+| 4층 연습실 예약 목업 | 오늘 2건 · 내일 1건 · 어제 1건(이용완료) | 악보 권한은 완납 회원(01~04) `활성`, 미납 회원(05~06) `중지` |

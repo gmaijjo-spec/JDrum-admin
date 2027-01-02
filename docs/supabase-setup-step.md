@@ -18,6 +18,8 @@
    - RLS 정책 28개 · 보호 트리거 3개 · 감사 로그 트리거 7개 · `jd_sync_payments(text)` 함수
    - 여러 번 실행해도 안전(idempotent)합니다.
 
+> **2단계(4층 연습실 통합)를 쓰는 경우** — 1번 다음에 [`migration_practice_room.sql`](../supabase/migration_practice_room.sql)을 한 번 더 실행하고, 이어서 로컬 전용 `supabase/_private_contacts.sql`(월회원 전화번호 · git 제외)을 실행합니다. 자세한 내용과 적용 후 체크리스트는 [`practice-room-integration.md`](practice-room-integration.md).
+
 ## 2. 메인 관리자 계정 만들기
 
 1. Supabase 대시보드 → **Authentication → Users → Add user → Create new user**
