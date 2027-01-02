@@ -57,20 +57,21 @@
   var ROLE_META = {
     owner: { label: '메인', full: '메인 관리자', cls: 'rb-owner', desc: '매출 요약 · 요금 설정 · 입금 확정 · 삭제까지' },
     sub_admin: { label: '서브', full: '서브 관리자', cls: 'rb-sub', desc: '회원 관리 · 4층 연습실 예약 · 요청 큐 정리 (매출·요금·삭제 숨김)' },
-    partner_admin: { label: '협력사', full: '협력사 회장님', cls: 'rb-partner', desc: '우리 동호회·학원 회원과 이번 달 청구만' },
-    instructor_admin: { label: '제휴 강사', full: '제휴 강사', cls: 'rb-instructor', desc: '우리 제자와 이번 달 임대료·강사료 정산만' }
+    partner_admin: { label: '협력사', full: '협력사 회장님', cls: 'rb-partner', desc: '우리 회원·연습실 방 구축·연습생 예약·이번 달 청구' },
+    instructor_admin: { label: '제휴 강사', full: '제휴 강사', cls: 'rb-instructor', desc: '우리 제자·연습실 방 구축·연습생 예약·이번 달 정산' }
   };
   var TABS_BY_ROLE = {
     owner: ['summary', 'partners', 'members', 'room', 'requests', 'settings'],
     sub_admin: ['partners', 'members', 'room', 'requests'],
-    partner_admin: ['our', 'bill', 'requests'],
-    instructor_admin: ['our', 'bill', 'requests']
+    partner_admin: ['our', 'bill', 'prooms', 'requests'],
+    instructor_admin: ['our', 'bill', 'prooms', 'requests']
   };
   var TAB_META = {
     summary: { label: '요약', icon: 'summary' },
     partners: { label: '협력사', icon: 'partners' },
     members: { label: '개인·레슨', icon: 'members' },
     room: { label: '4층 연습실', icon: 'room' },
+    prooms: { label: '연습실·방 관리', icon: 'rooms' },
     requests: { label: '요청 큐', icon: 'requests' },
     settings: { label: '설정', icon: 'settings' },
     our: { label: '우리 회원', icon: 'our' },
@@ -80,7 +81,7 @@
   var TABLE_LABEL = {
     partners: '협력사', partner_members: '협력사 회원', members: '개인·레슨 회원', payments: '입금',
     pricing_config: '요금 기준', score_requests: '요청 큐', profiles: '계정',
-    practice_room_bookings: '4층 연습실 예약', practice_room_payments: '4층 연습실 회비'
+    practice_room_bookings: '4층 연습실 예약', practice_room_payments: '4층 연습실 회비', practice_rooms: '연습실 방'
   };
   /* ── 4층 연습실 (2단계: Supabase 통합) ── */
   var ROOM_ORDER = ['r1', 'r2', 'r3', 'pad', 'vocal'];
@@ -92,6 +93,10 @@
     vocal: { label: '보컬·색소폰 연습실', short: '보컬·색소폰' }
   };
   var ROOM_STATUS = { reserved: '예약', completed: '이용완료', cancelled: '취소' };
+  var ROOM_TYPES = ['개인', '레슨', '합주'];
+  var ROOM_TYPE_CLS = { '개인': 't-personal', '레슨': 't-lesson', '합주': 't-club' };
+  var ROOM_MISSING_LINK_PR = '<a class="link" href="supabase/migration_practice_room.sql" target="_blank" rel="noopener">migration_practice_room.sql</a>';
+  var ROOM_MISSING_LINK_PARTNER = '<a class="link" href="supabase/migration_partner_rooms.sql" target="_blank" rel="noopener">migration_partner_rooms.sql</a>';
   var ROOM_FEE_DEFAULT = 100000;
   var REQ_STATUS = { waiting: '대기', in_progress: '채보중', done: '완료' };
   var REQ_STATUS_ORDER = ['waiting', 'in_progress', 'done'];
@@ -113,7 +118,8 @@
     settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     our: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     bill: '<svg viewBox="0 0 24 24"><path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22V2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>',
-    room: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="8" rx="8" ry="3.2"/><path d="M4 8v8c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V8"/><path d="M4 12c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2"/></svg>'
+    room: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="8" rx="8" ry="3.2"/><path d="M4 8v8c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V8"/><path d="M4 12c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2"/></svg>',
+    rooms: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="8" ry="3"/><path d="M4 7v8c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/><path d="M7.5 18.2L6 21"/><path d="M16.5 18.2L18 21"/><path d="M9 10.5l3 2 3-2"/></svg>'
   };
 
   /* ═════════════════════════ 상태 ═════════════════════════ */
@@ -123,7 +129,8 @@
     tab: '', detailPartnerId: null, filter: 'all',
     cfg: null, partners: [], pms: [], members: [], requests: [], audit: [], bills: [],
     supaCfg: null, demoForced: false, dbNotReady: false, sheet: null, loginError: '',
-    roomMonth: '', roomDate: '', roomFilter: 'all', roomBookings: [], roomPayments: [], roomMissing: false
+    roomMonth: '', roomDate: '', roomFilter: 'all', roomBookings: [], roomPayments: [], roomMissing: false,
+    rooms: [], roomScope: 'hq', proomDate: '', proomFilter: 'all'
   };
   var DEMO = null; // 데모 저장소 (localStorage JSON)
   var DB = { sb: null };
@@ -305,10 +312,29 @@
       }
     });
     var roomBookings = [
-      { id: 'demo-b1', booking_date: dateStrPlus(0), start_min: 840, end_min: 960, room: 'r1', member_id: 'demo-m-r5', booker_name: '연습실회원 05', phone: '010-0000-0305', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'reserved', memo: '', created_at: created },
-      { id: 'demo-b2', booking_date: dateStrPlus(0), start_min: 1080, end_min: 1170, room: 'r2', member_id: null, booker_name: '시간제 손님', phone: '010-0000-0401', amount: 20000, pay_status: 'unpaid', pay_method: '', status: 'reserved', memo: '현장 결제', created_at: created },
-      { id: 'demo-b3', booking_date: dateStrPlus(1), start_min: 900, end_min: 990, room: 'r1', member_id: 'demo-m-r1', booker_name: '연습실회원 01', phone: '010-0000-0301', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'reserved', memo: '', created_at: created },
-      { id: 'demo-b4', booking_date: dateStrPlus(-1), start_min: 1140, end_min: 1230, room: 'r3', member_id: 'demo-m-r2', booker_name: '연습실회원 02', phone: '010-0000-0302', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'completed', memo: '', created_at: created }
+      { id: 'demo-b1', booking_date: dateStrPlus(0), start_min: 840, end_min: 960, room: 'r1', room_id: 'hq-r1', partner_id: null, member_id: 'demo-m-r5', booker_name: '연습실회원 05', phone: '010-0000-0305', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'reserved', memo: '', created_at: created },
+      { id: 'demo-b2', booking_date: dateStrPlus(0), start_min: 1080, end_min: 1170, room: 'r2', room_id: 'hq-r2', partner_id: null, member_id: null, booker_name: '시간제 손님', phone: '010-0000-0401', amount: 20000, pay_status: 'unpaid', pay_method: '', status: 'reserved', memo: '현장 결제', created_at: created },
+      { id: 'demo-b3', booking_date: dateStrPlus(1), start_min: 900, end_min: 990, room: 'r1', room_id: 'hq-r1', partner_id: null, member_id: 'demo-m-r1', booker_name: '연습실회원 01', phone: '010-0000-0301', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'reserved', memo: '', created_at: created },
+      { id: 'demo-b4', booking_date: dateStrPlus(-1), start_min: 1140, end_min: 1230, room: 'r3', room_id: 'hq-r3', partner_id: null, member_id: 'demo-m-r2', booker_name: '연습실회원 02', phone: '010-0000-0302', amount: 0, pay_status: 'member', pay_method: '월회원', status: 'completed', memo: '', created_at: created },
+      /* 협력사별 연습실 방 예약 — partner_id 가 있어 본점 4층 예약 목록에는 나오지 않습니다. */
+      { id: 'demo-pb1', booking_date: dateStrPlus(0), start_min: 1080, end_min: 1200, room: 'demo-rm-club1', room_id: 'demo-rm-club1', partner_id: 'demo-club', member_id: null, booker_name: '동호회 회원 01', phone: '010-0000-0001', amount: 0, pay_status: 'paid', pay_method: '협력사 예약', status: 'reserved', memo: '합주 연습', created_at: created },
+      { id: 'demo-pb2', booking_date: dateStrPlus(0), start_min: 960, end_min: 1020, room: 'demo-rm-acad1', room_id: 'demo-rm-acad1', partner_id: 'demo-acad', member_id: null, booker_name: '학원 수강생 01', phone: '010-0000-0001', amount: 0, pay_status: 'paid', pay_method: '협력사 예약', status: 'reserved', memo: '', created_at: created },
+      { id: 'demo-pb3', booking_date: dateStrPlus(0), start_min: 840, end_min: 900, room: 'demo-rm-inst1', room_id: 'demo-rm-inst1', partner_id: 'demo-inst', member_id: null, booker_name: '제자 01', phone: '010-0000-0001', amount: 0, pay_status: 'paid', pay_method: '협력사 예약', status: 'reserved', memo: '개인 레슨', created_at: created },
+      { id: 'demo-pb4', booking_date: dateStrPlus(1), start_min: 1020, end_min: 1080, room: 'demo-rm-inst1', room_id: 'demo-rm-inst1', partner_id: 'demo-inst', member_id: null, booker_name: '제자 02', phone: '010-0000-0002', amount: 0, pay_status: 'paid', pay_method: '협력사 예약', status: 'reserved', memo: '', created_at: created }
+    ];
+    /* 연습실 방 — partner_id null = 본점 4층(기본 5개 방) / 값 있음 = 협력사가 직접 구축한 방 */
+    var rooms = [
+      { id: 'hq-r1', partner_id: null, name: '1번 방 (드럼)', room_type: '개인', capacity: 1, equipment_note: '드럼 세트 · 메트로놈', open_time: '09:00', close_time: '22:00', is_active: true, sort_order: 1, created_at: created },
+      { id: 'hq-r2', partner_id: null, name: '2번 방 (드럼)', room_type: '개인', capacity: 1, equipment_note: '드럼 세트 · 메트로놈', open_time: '09:00', close_time: '22:00', is_active: true, sort_order: 2, created_at: created },
+      { id: 'hq-r3', partner_id: null, name: '3번 방 (드럼)', room_type: '개인', capacity: 1, equipment_note: '드럼 세트 · 메트로놈', open_time: '09:00', close_time: '22:00', is_active: true, sort_order: 3, created_at: created },
+      { id: 'hq-pad', partner_id: null, name: '패드 연습실', room_type: '개인', capacity: 2, equipment_note: '전자드럼 패드 2대', open_time: '09:00', close_time: '22:00', is_active: true, sort_order: 4, created_at: created },
+      { id: 'hq-vocal', partner_id: null, name: '보컬·색소폰 연습실', room_type: '개인', capacity: 2, equipment_note: '마이크 · 앰프', open_time: '09:00', close_time: '22:00', is_active: true, sort_order: 5, created_at: created },
+      { id: 'demo-rm-club1', partner_id: 'demo-club', name: '합주실 A', room_type: '합주', capacity: 6, equipment_note: '드럼 세트 · 앰프 2 · 건반', open_time: '10:00', close_time: '22:00', is_active: true, sort_order: 1, created_at: created },
+      { id: 'demo-rm-club2', partner_id: 'demo-club', name: '연습방 1', room_type: '개인', capacity: 1, equipment_note: '전자드럼 1대', open_time: '09:00', close_time: '23:00', is_active: true, sort_order: 2, created_at: created },
+      { id: 'demo-rm-club3', partner_id: 'demo-club', name: '연습방 2', room_type: '개인', capacity: 1, equipment_note: '방음 보수 · 점검 중', open_time: '09:00', close_time: '22:00', is_active: false, sort_order: 3, created_at: created },
+      { id: 'demo-rm-acad1', partner_id: 'demo-acad', name: '드럼 레슨실 1', room_type: '레슨', capacity: 2, equipment_note: '어쿠스틱 드럼 · 방음', open_time: '12:00', close_time: '21:00', is_active: true, sort_order: 1, created_at: created },
+      { id: 'demo-rm-acad2', partner_id: 'demo-acad', name: '드럼 레슨실 2', room_type: '레슨', capacity: 2, equipment_note: '전자드럼 · 태블릿', open_time: '12:00', close_time: '21:00', is_active: true, sort_order: 2, created_at: created },
+      { id: 'demo-rm-inst1', partner_id: 'demo-inst', name: '개인 레슨방', room_type: '레슨', capacity: 1, equipment_note: '드럼 세트 · 메트로놈', open_time: '10:00', close_time: '22:00', is_active: true, sort_order: 1, created_at: created }
     ];
     var requests = [
       { id: 'demo-rq1', title: 'Hotel California', artist: 'Eagles', youtube_url: 'https://www.youtube.com/watch?v=09839DpTctU', requester_id: null, requester_name: '리듬 드럼동호회', requester_type: '협력사', priority: 'high', status: 'waiting', note: '인트로 필인 포함', created_at: isoAgo(86400000 * 2) },
@@ -330,12 +356,12 @@
       { id: 'demo-a2', actor_id: null, actor_name: '메인 관리자', actor_role: 'owner', action: 'insert', target_table: 'partner_members', target_id: 'demo-pm-i06', before_json: null, after_json: { name: '제자 06', fee: 300000, partner_id: 'demo-inst' }, created_at: isoAgo(3600000 * 19) },
       { id: 'demo-a3', actor_id: null, actor_name: '이스틱 강사', actor_role: 'instructor_admin', action: 'update', target_table: 'payments', target_id: 'demo-inst', before_json: { target_type: 'partner', target_id: 'demo-inst', status: 'unpaid' }, after_json: { target_type: 'partner', target_id: 'demo-inst', status: 'pending_confirm', billed_amount: 500000 }, created_at: isoAgo(3600000 * 2) }
     ];
-    return { v: 2, cfg: clone(DEFAULT_CFG), partners: partners, partner_members: pms, members: members, requests: requests, audit: audit, pay: pay, room_payments: roomPay, room_bookings: roomBookings };
+    return { v: 3, cfg: clone(DEFAULT_CFG), partners: partners, partner_members: pms, members: members, requests: requests, audit: audit, pay: pay, room_payments: roomPay, room_bookings: roomBookings, rooms: rooms };
   }
   function loadDemoStore() {
     var d = null;
     try { d = JSON.parse(localStorage.getItem(LS.DEMO) || 'null'); } catch (e) { d = null; }
-    if (!d || !Array.isArray(d.partners) || d.v !== 2) {
+    if (!d || !Array.isArray(d.partners) || d.v !== 3) {
       d = seedDemo();
       try { localStorage.setItem(LS.DEMO, JSON.stringify(d)); } catch (e) {}
     }
@@ -346,6 +372,7 @@
     if (!Array.isArray(d.partner_members)) d.partner_members = [];
     if (!Array.isArray(d.room_bookings)) d.room_bookings = [];
     if (!d.room_payments || typeof d.room_payments !== 'object') d.room_payments = {};
+    if (!Array.isArray(d.rooms)) d.rooms = [];
     return d;
   }
   function saveDemoStore() {
@@ -374,6 +401,7 @@
     S.requests = DEMO.requests.slice();
     S.audit = (DEMO.audit || []).slice();
     S.roomBookings = (DEMO.room_bookings || []).slice();
+    S.rooms = (DEMO.rooms || []).slice();
     S.roomPayments = Object.keys(DEMO.room_payments || {}).map(function (k) { return DEMO.room_payments[k]; });
     S.roomMissing = false;
     S.bills = buildDemoBills();
@@ -529,6 +557,8 @@
     S.month = monthOf(new Date());
     if (!S.roomMonth) S.roomMonth = S.month;
     if (!S.roomDate) S.roomDate = ymd(new Date());
+    if (!S.proomDate) S.proomDate = ymd(new Date());
+    if (!S.roomScope) S.roomScope = 'hq';
     S.fatal = ''; S.dbNotReady = false;
     applyDemoQuery(); // ?demo=1 → 데모 강제 / ?demo=0 → 실전 복귀 (쿼리는 주소에서 정리)
     var cfg = readSupaCfg();
@@ -588,6 +618,7 @@
     S.tab = TABS_BY_ROLE[prof.role][0];
     S.detailPartnerId = null;
     S.roomMonth = S.month; S.roomDate = ymd(new Date()); S.roomFilter = 'all';
+    S.roomScope = 'hq'; S.proomDate = ymd(new Date()); S.proomFilter = 'all';
     await reload();
   }
 
@@ -630,30 +661,32 @@
       S.cfg = rCfg ? (rCfg.data || null) : null;
       S.audit = rAudit ? (rAudit.data || []) : [];
       S.bills = billsFromPayments(rPays.data || []);
-      /* 4층 연습실 테이블 (migration_practice_room.sql) — 아직 실행 전이면(PGRST205) 앱 전체는 그대로 두고
-         연습실 탭에만 ‘실행 필요’ 안내를 띄웁니다. */
-      if (staff) {
-        try {
-          var rRoom = await Promise.all([
-            sb.from('practice_room_bookings').select('*').order('booking_date', { ascending: true }),
-            sb.from('practice_room_payments').select('*')
-          ]);
-          var rErr = (rRoom[0] && rRoom[0].error) || (rRoom[1] && rRoom[1].error);
-          if (rErr) {
-            S.roomMissing = isDbNotInit(rErr);
-            if (!S.roomMissing) console.warn('[JDrum-admin] room load:', rErr.message || rErr);
-            S.roomBookings = []; S.roomPayments = [];
-          } else {
-            S.roomMissing = false;
-            S.roomBookings = (rRoom[0] && rRoom[0].data) || [];
-            S.roomPayments = (rRoom[1] && rRoom[1].data) || [];
-          }
-        } catch (re) {
-          S.roomMissing = isDbNotInit(re);
-          S.roomBookings = []; S.roomPayments = [];
+      /* 연습실 테이블 (migration_practice_room.sql · migration_partner_rooms.sql) — 아직 실행 전이면(PGRST205)
+         앱 전체는 그대로 두고 연습실 화면에만 ‘실행 필요’ 안내를 띄웁니다.
+         · owner·sub_admin : 전체 연습실 방·예약
+         · partner_admin·instructor_admin : DB RLS 로 자기 협력사 방·예약만 조회
+         · practice_room_payments(월 회비)는 본사 직원만 조회합니다. */
+      try {
+        var rq = [
+          sb.from('practice_rooms').select('*').order('sort_order', { ascending: true }),
+          sb.from('practice_room_bookings').select('*').order('booking_date', { ascending: true })
+        ];
+        if (staff) rq.push(sb.from('practice_room_payments').select('*'));
+        var rRoom = await Promise.all(rq);
+        var rErr = (rRoom[0] && rRoom[0].error) || (rRoom[1] && rRoom[1].error) || (rRoom[2] && rRoom[2].error);
+        if (rErr) {
+          S.roomMissing = isDbNotInit(rErr);
+          if (!S.roomMissing) console.warn('[JDrum-admin] room load:', rErr.message || rErr);
+          S.rooms = []; S.roomBookings = []; S.roomPayments = [];
+        } else {
+          S.roomMissing = false;
+          S.rooms = (rRoom[0] && rRoom[0].data) || [];
+          S.roomBookings = (rRoom[1] && rRoom[1].data) || [];
+          S.roomPayments = staff ? ((rRoom[2] && rRoom[2].data) || []) : [];
         }
-      } else {
-        S.roomMissing = false; S.roomBookings = []; S.roomPayments = [];
+      } catch (re) {
+        S.roomMissing = isDbNotInit(re);
+        S.rooms = []; S.roomBookings = []; S.roomPayments = [];
       }
       S.ready = true;
       render();
@@ -862,6 +895,41 @@
     if (r.error) return { error: dbErrText(r.error) };
     await reload(); return { ok: true };
   }
+  /* ── 연습실 방 (본점 4층 · 협력사별) 저장·삭제 ── */
+  async function opSaveRoom(data, id) {
+    if (S.mode === 'demo') {
+      DEMO.rooms = DEMO.rooms || [];
+      if (id) {
+        var i = DEMO.rooms.findIndex(function (r) { return r.id === id; });
+        if (i < 0) return { error: '연습실 방을 찾을 수 없습니다.' };
+        var before = clone(DEMO.rooms[i]);
+        DEMO.rooms[i] = Object.assign({}, before, data, { updated_at: nowIso() });
+        demoLog('update', 'practice_rooms', id, before, DEMO.rooms[i]);
+      } else {
+        var r0 = Object.assign({ id: uid(), created_at: nowIso(), sort_order: 0 }, data);
+        DEMO.rooms.push(r0);
+        demoLog('insert', 'practice_rooms', r0.id, null, r0);
+      }
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = id
+      ? await DB.sb.from('practice_rooms').update(Object.assign({}, data, { updated_at: nowIso() })).eq('id', id)
+      : await DB.sb.from('practice_rooms').insert(data);
+    if (r.error) return { error: dbErrText(r.error) };
+    await reload(); return { ok: true };
+  }
+  async function opDeleteRoom(id) {
+    if (S.mode === 'demo') {
+      var rm = findById(DEMO.rooms || [], id); if (!rm) return { ok: true };
+      DEMO.rooms = (DEMO.rooms || []).filter(function (x) { return x.id !== id; });
+      DEMO.room_bookings = (DEMO.room_bookings || []).filter(function (b) { return bookingRoomKey(b) !== id && b.room !== id; });
+      demoLog('delete', 'practice_rooms', id, rm, null);
+      saveDemoStore(); await reload(); return { ok: true };
+    }
+    var r = await DB.sb.from('practice_rooms').delete().eq('id', id);
+    if (r.error) return { error: dbErrText(r.error) };
+    await reload(); return { ok: true };
+  }
   async function opRoomPay(member, month, to) {
     var amt = num0(member.room_fee !== undefined && member.room_fee !== null ? member.room_fee : ROOM_FEE_DEFAULT);
     if (S.mode === 'demo') {
@@ -985,9 +1053,74 @@
     var sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
     var from = ymd(mon), to = ymd(sun);
     return (S.roomBookings || []).filter(function (b) {
-      return b.pay_status === 'member' && b.status !== 'cancelled' && b.booker_name === memberName
+      return !b.partner_id && b.pay_status === 'member' && b.status !== 'cancelled' && b.booker_name === memberName
         && String(b.booking_date).slice(0, 10) >= from && String(b.booking_date).slice(0, 10) <= to;
     }).length;
+  }
+
+  /* ═════════════════════════ 연습실 방 파생 값 (본점 4층 + 협력사별 방·예약) ═════════════════════════ */
+  function bookingRoomKey(b) { return (b && b.room_id != null && b.room_id !== '') ? String(b.room_id) : String((b && b.room) || ''); }
+  function findBookingById(id) {
+    var out = null;
+    (S.roomBookings || []).forEach(function (b) { if (b.id === id) out = b; });
+    return out;
+  }
+  function hqRooms() {
+    return (S.rooms || []).filter(function (r) { return !r.partner_id; }).sort(function (a, b) {
+      return (num0(a.sort_order) - num0(b.sort_order)) || String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+  }
+  /* 본점 4층 예약의 room 코드(r1·r2·r3·pad·vocal) → practice_rooms.id (본점 4층 기본 방 5개) */
+  function hqRoomIdForCode(code) {
+    var list = hqRooms();
+    if (!list.length) return null;
+    var want = (ROOM_META[code] || {}).label || '';
+    for (var i = 0; i < list.length; i++) if (want && list[i].name === want) return list[i].id;
+    var idx = ROOM_ORDER.indexOf(code);
+    return (idx >= 0 && list[idx]) ? list[idx].id : null;
+  }
+  function partnerRooms(partnerId) {
+    var pid = partnerId || null;
+    return (S.rooms || []).filter(function (r) { return (r.partner_id || null) === pid; }).sort(function (a, b) {
+      return (num0(a.sort_order) - num0(b.sort_order)) || String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+  }
+  function roomIsActive(r) { return !(r && r.is_active === false); }
+  function roomNameOfBooking(b) {
+    if (!b) return '';
+    if (!b.partner_id) return (ROOM_META[b.room] || { short: b.room || '-' }).short;
+    var r = findById(S.rooms, b.room_id) || findById(S.rooms, b.room);
+    return r ? r.name : '삭제된 방';
+  }
+  /* 예약 겹침 검사 — 같은 날 · 같은 협력사 범위 · 같은 방(room_id 또는 room 코드) · 겹치는 시간 · 취소 제외 */
+  function findBookingClash(list, cand) {
+    var clash = null;
+    var cKey = bookingRoomKey(cand);
+    var cDate = String(cand.booking_date || '').slice(0, 10);
+    var cPid = cand.partner_id || null;
+    (list || []).forEach(function (b) {
+      if (clash || (cand.id && b.id === cand.id)) return;
+      if ((b.status || 'reserved') === 'cancelled' || cand.status === 'cancelled') return;
+      if (String(b.booking_date || '').slice(0, 10) !== cDate) return;
+      if ((b.partner_id || null) !== cPid) return;
+      if (bookingRoomKey(b) !== cKey) return;
+      if (num0(b.start_min) < num0(cand.end_min) && num0(b.end_min) > num0(cand.start_min)) clash = b;
+    });
+    return clash;
+  }
+  /* 이 협력사 연습실 방·예약을 관리(등록·수정·삭제)할 수 있는지 — owner 전체 / 협력사·제휴 강사는 자기 협력사만 */
+  function canManageRooms(partnerId) {
+    var role = S.profile ? S.profile.role : '';
+    if (role === 'owner') return true;
+    if (role === 'partner_admin' || role === 'instructor_admin') return !!partnerId && partnerId === S.profile.partner_id;
+    return false;
+  }
+  function partnerTodayBookings(partnerId, dateStr) {
+    var pid = partnerId || null;
+    var d = dateStr || ymd(new Date());
+    return (S.roomBookings || []).filter(function (b) {
+      return (b.partner_id || null) === pid && String(b.booking_date || '').slice(0, 10) === d && (b.status || 'reserved') !== 'cancelled';
+    }).sort(function (a, b) { return num0(a.start_min) - num0(b.start_min); });
   }
 
   function summarize() {
@@ -1119,6 +1252,7 @@
       if (S.mode !== 'demo' && S.profile && v.role && v.role !== S.profile.role) return; // 실전 모드에서는 역할 고정
       if (S.mode === 'demo' && v.role && ROLE_META[v.role] && TABS_BY_ROLE[v.role] && (!S.profile || S.profile.role !== v.role)) {
         try { localStorage.setItem(LS.ROLE, v.role); } catch (e) {}
+        S.roomScope = 'hq'; S.proomDate = ymd(new Date()); S.proomFilter = 'all';
         loadDemoIntoState();
       }
       var role = S.profile ? S.profile.role : '';
@@ -1193,6 +1327,7 @@
     else if (S.tab === 'partners') { body = renderPartners(); }
     else if (S.tab === 'members') { body = renderMembersTab(); }
     else if (S.tab === 'room') { body = renderRoom(); }
+    else if (S.tab === 'prooms') { body = renderProoms(); }
     else if (S.tab === 'requests') { body = renderRequests(); }
     else if (S.tab === 'settings') { body = renderSettings(); }
     else if (S.tab === 'our') {
@@ -1706,17 +1841,35 @@
 
   /* ═════════════════════════ 렌더: 4층 연습실 (owner · sub_admin) ═════════════════════════ */
   function renderRoom() {
-    var role = S.profile.role, isOwner = role === 'owner';
+    var role = S.profile.role;
     if (!S.roomMonth) S.roomMonth = S.month;
     if (!S.roomDate) S.roomDate = ymd(new Date());
     var month = S.roomMonth;
-    var rm = roomSummary(month);
-    var h = '<h1 class="pt">4층 연습실</h1><p class="ps">월회원 예약 · 월별 회비 납부 → 악보 권한 자동 연동</p>';
+    var scope = S.roomScope || 'hq';
+    if (scope !== 'hq' && scope !== 'all' && !findById(S.partners, scope)) scope = S.roomScope = 'hq';
+    var h = '<h1 class="pt">4층 연습실</h1><p class="ps">월회원 예약 · 월별 회비 납부 → 악보 권한 자동 연동' + (role === 'owner' ? ' · 협력사별 연습실 방·예약 관리' : '') + '</p>';
     if (S.roomMissing) {
-      h += '<div class="hintbox warn" id="roomMissingNote"><b>4층 연습실 DB(migration_practice_room.sql) 실행 필요</b><br>' +
-        'Supabase SQL Editor에서 <b>supabase/migration_practice_room.sql</b>을 실행한 뒤 새로고침해 주세요. ' +
-        '<a class="link" href="supabase/migration_practice_room.sql" target="_blank" rel="noopener">migration_practice_room.sql 보기</a></div>';
+      h += '<div class="hintbox warn" id="roomMissingNote"><b>연습실 DB(migration_practice_room.sql · migration_partner_rooms.sql) 실행 필요</b><br>' +
+        'Supabase SQL Editor에서 <b>supabase/migration_practice_room.sql</b>과 <b>supabase/migration_partner_rooms.sql</b>을 차례로 실행한 뒤 새로고침해 주세요. ' +
+        ROOM_MISSING_LINK_PR + ' 보기 · ' + ROOM_MISSING_LINK_PARTNER + ' 보기</div>';
     }
+    h += renderRoomScopeChips();
+    if (scope === 'hq') {
+      h += renderHqRoomBody(month, role === 'owner');
+      h += renderPartnerRoomsMiniCard(role);
+    } else if (scope === 'all') {
+      h += renderPartnerRoomsOverview(role);
+    } else {
+      var p = findById(S.partners, scope);
+      h += renderPartnerRoomsPanel(p, { canManage: role === 'owner', ownerView: true, readOnly: role !== 'owner' });
+    }
+    return h;
+  }
+
+  /* 본점 4층 연습실 — 월회원·회비·악보 권한·예약 (기존 화면 그대로, 협력사 예약은 partner_id 로 분리) */
+  function renderHqRoomBody(month, isOwner) {
+    var rm = roomSummary(month);
+    var h = '';
 
     /* ── ① 월회원 · 월별 회비 납부 (원탭 완납/미납) ── */
     h += '<section class="card" id="roomMemberCard">';
@@ -1763,9 +1916,9 @@
 
     /* ── ② 예약 (날짜별 리스트 · 추가/수정/삭제) ── */
     var date = S.roomDate;
-    var monthBookings = (S.roomBookings || []).filter(function (b) { return String(b.booking_date).slice(0, 7) === month; });
+    var monthBookings = (S.roomBookings || []).filter(function (b) { return !b.partner_id && String(b.booking_date).slice(0, 7) === month; });
     var dBookings = (S.roomBookings || []).filter(function (b) {
-      return String(b.booking_date).slice(0, 10) === date && (S.roomFilter === 'all' || b.room === S.roomFilter);
+      return !b.partner_id && String(b.booking_date).slice(0, 10) === date && (S.roomFilter === 'all' || b.room === S.roomFilter);
     }).sort(function (a, b) { return num0(a.start_min) - num0(b.start_min); });
     h += '<section class="card" id="roomBookingCard"><h2 class="ct">예약 <span class="cnt">' + fmtMonth(month) + ' ' + monthBookings.length + '건</span></h2>';
     h += '<div class="roombar" id="roomDateBar">' +
@@ -1799,6 +1952,165 @@
     h += '<button class="btn plus" data-act="add-booking">+ 예약 추가</button>';
     h += '<p class="hint">드럼 1·2·3번 방 · 패드 연습실 · 보컬·색소폰 연습실 — 월회원은 <b>월회원 차감</b>, 시간제는 1시간반 20,000원 · 2시간 30,000원.</p>';
     h += '</section>';
+    return h;
+  }
+
+  /* ═════════════════════════ 렌더: 협력사별 연습실 방 · 연습생 예약 ═════════════════════════ */
+  /* 협력사 필터 — 본점 4층 / 전체 / 각 협력사 */
+  function renderRoomScopeChips() {
+    var cur = S.roomScope || 'hq';
+    var chips = [['hq', '본점 4층'], ['all', '전체']].concat((S.partners || []).map(function (p) { return [p.id, p.name]; }));
+    return '<div class="chips" id="roomScopeChips" aria-label="연습실 범위 선택">' + chips.map(function (c) {
+      return '<button class="chip room-scope-chip" data-act="room-scope" data-scope="' + esc(c[0]) + '" aria-pressed="' + (cur === c[0] ? 'true' : 'false') + '">' + esc(c[1]) + '</button>';
+    }).join('') + '</div>';
+  }
+  function roomCountsFor(pid) {
+    var rooms = partnerRooms(pid);
+    var active = rooms.filter(roomIsActive).length;
+    var today = partnerTodayBookings(pid, ymd(new Date())).length;
+    return { rooms: rooms.length, active: active, today: today };
+  }
+  /* 본점 화면 아래: 협력사별 방 수 · 오늘 예약 한눈에 */
+  function renderPartnerRoomsMiniCard(role) {
+    var totR = 0, totT = 0;
+    var rows = (S.partners || []).map(function (p) {
+      var c = roomCountsFor(p.id); totR += c.rooms; totT += c.today;
+      return { p: p, c: c };
+    });
+    var h = '<section class="card" id="partnerRoomsCard"><h2 class="ct">협력사 연습실 현황 <span class="cnt">방 ' + totR + '개 · 오늘 예약 ' + totT + '건</span></h2>';
+    if (!rows.length) h += '<div class="empty sm">등록된 협력사가 없습니다.</div>';
+    rows.forEach(function (x) {
+      h += '<div class="room-sum-row" data-partner-rooms="' + esc(x.p.id) + '">' +
+        '<div class="mm"><div class="mm-name">' + esc(x.p.name) + ' <span class="tag t-' + x.p.type + '">' + TYPE_LABEL[x.p.type] + '</span></div>' +
+        '<div class="mm-sub">방 ' + x.c.rooms + '개 (운영 ' + x.c.active + '개) · 오늘 예약 ' + x.c.today + '건</div></div>' +
+        '<div class="m-act"><button class="btn pill" data-act="room-scope" data-scope="' + esc(x.p.id) + '">' + (role === 'owner' ? '방·예약 관리' : '보기') + '</button></div>' +
+        '</div>';
+    });
+    h += '<p class="hint">협력사 회장님·제휴 강사가 자기 화면의 <b>🥁 연습실·방 관리</b> 탭에서 방을 구축하고 연습생 예약을 관리합니다. 협력사 이름을 누르면 본사에서도 방·예약을 확인하고 관리할 수 있습니다.</p>';
+    h += '</section>';
+    return h;
+  }
+  function roomSummaryRowHtml(pid, name, sub, tagHtml, role, scopeKey) {
+    var c = roomCountsFor(pid);
+    var todayList = partnerTodayBookings(pid, ymd(new Date()));
+    var h = '<div class="roomcard" data-room-scope-card="' + esc(scopeKey) + '">' +
+      '<div class="rc-top"><b class="rc-name">' + esc(name) + '</b>' + (tagHtml || '') + '</div>' +
+      '<div class="rc-sub">' + (sub ? esc(sub) + ' · ' : '') + '방 <b>' + c.rooms + '</b>개 (운영 ' + c.active + ') · 오늘 예약 <b>' + todayList.length + '</b>건</div>';
+    if (todayList.length) {
+      h += '<div class="rc-today">' + todayList.map(function (b) {
+        var stTag = b.status === 'completed' ? 't-done' : (b.status === 'cancelled' ? 't-excl' : 't-waiting');
+        return '<div class="rc-today-row"><span class="rc-time">' + minLabel(b.start_min) + '~' + minLabel(b.end_min) + '</span> ' + esc(roomNameOfBooking(b)) + ' · ' + esc(b.booker_name || '(이름 없음)') + ' <span class="tag ' + stTag + '">' + (ROOM_STATUS[b.status] || '예약') + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      h += '<div class="rc-today none">오늘 예약이 없습니다.</div>';
+    }
+    h += '<div class="btnrow"><button class="btn pill" data-act="room-scope" data-scope="' + esc(scopeKey) + '">' + (role === 'owner' ? '방·예약 관리 ›' : '방·예약 보기 ›') + '</button></div></div>';
+    return h;
+  }
+  function renderPartnerRoomsOverview(role) {
+    var totRooms = partnerRooms(null).length, totToday = partnerTodayBookings(null, ymd(new Date())).length;
+    (S.partners || []).forEach(function (p) { var c = roomCountsFor(p.id); totRooms += c.rooms; totToday += c.today; });
+    var h = '<section class="card" id="roomsOverviewAll"><h2 class="ct">전체 연습실 현황 <span class="cnt">방 ' + totRooms + '개 · 오늘 예약 ' + totToday + '건</span></h2>';
+    h += roomSummaryRowHtml(null, '본점 4층 (JDrum 연습실)', '본사 직영', '<span class="tag t-room">본점</span>', role, 'hq');
+    (S.partners || []).forEach(function (p) {
+      h += roomSummaryRowHtml(p.id, p.name, TYPE_LABEL[p.type] + ' · ' + headPrefix(p.type) + ' ' + (p.manager_name || '-'), '<span class="tag t-' + p.type + '">' + TYPE_LABEL[p.type] + '</span>', role, p.id);
+    });
+    if (!(S.partners || []).length) h += '<div class="empty sm">등록된 협력사가 없습니다.</div>';
+    h += '<p class="hint">' + (role === 'owner' ? '협력사 카드를 누르면 그 협력사의 방·예약을 관리할 수 있습니다.' : '서브 관리자는 전체 현황을 볼 수 있고, 협력사 방·예약 관리는 메인 관리자만 할 수 있습니다.') + '</p></section>';
+    return h;
+  }
+
+  /* 협력사별 연습실 방 구축 + 연습생 예약 패널 (협력사 탭 · 본사 관리자 상세 공용) */
+  function renderPartnerRoomsPanel(p, opts) {
+    opts = opts || {};
+    var canManage = !!opts.canManage;
+    var today = ymd(new Date());
+    var rooms = partnerRooms(p.id);
+    var activeCnt = rooms.filter(roomIsActive).length;
+    var h = '';
+    if (opts.ownerView) {
+      h += '<div class="det-head"><h1 class="det-title" style="font-size:20px">' + esc(p.name) + '</h1><span class="tag t-' + p.type + '">' + TYPE_LABEL[p.type] + '</span></div>';
+      h += '<p class="ps" style="margin:4px 0 12px">' + (canManage ? '연습실 방·연습생 예약 관리 (본사 관리자)' : '연습실 방·연습생 예약 현황 (읽기 전용)') + '</p>';
+    }
+    h += '<section class="card" id="proomCard" data-scope-partner="' + esc(p.id) + '"><h2 class="ct">' + (opts.ownerView ? '연습실 방' : '내 연습실 방') + ' <span class="cnt">' + rooms.length + '개 · 운영 ' + activeCnt + '개</span></h2>';
+    if (!rooms.length) {
+      h += '<div class="empty sm" id="proomEmpty">' + (canManage ? '아직 등록한 연습실 방이 없습니다. [방 추가]로 첫 방을 만들어 보세요.' : '아직 등록된 연습실 방이 없습니다.') + '</div>';
+    } else {
+      h += '<div class="mlist" id="proomList">';
+      rooms.forEach(function (r) {
+        var off = r.is_active === false;
+        h += '<div class="mrow proom-item" data-proom="' + esc(r.id) + '" data-active="' + (off ? 'false' : 'true') + '" data-proom-type="' + esc(r.room_type || '개인') + '">' +
+          '<div class="mm"><div class="mm-name">' + esc(r.name) +
+          ' <span class="tag ' + (ROOM_TYPE_CLS[r.room_type] || 't-normal') + '">' + esc(r.room_type || '개인') + '</span>' +
+          ' <span class="badge ' + (off ? 'b-pause' : 'b-active') + '">' + (off ? '비활성' : '운영 중') + '</span></div>' +
+          '<div class="mm-sub">수용 ' + num0(r.capacity || 1) + '명 · ' + esc(r.open_time || '09:00') + '~' + esc(r.close_time || '22:00') +
+          (r.equipment_note ? ' · ' + esc(r.equipment_note) : '') + '</div></div>' +
+          (canManage ? '<div class="m-act proom-act">' +
+            '<button class="btn pill" data-act="edit-proom" data-id="' + esc(r.id) + '">수정</button>' +
+            '<button class="btn pill" data-act="toggle-proom" data-id="' + esc(r.id) + '">' + (off ? '활성화' : '비활성') + '</button>' +
+            '<button class="btn pill" data-act="ask-delete-proom" data-id="' + esc(r.id) + '">삭제</button>' +
+            '</div>' : '') +
+          '</div>';
+      });
+      h += '</div>';
+    }
+    if (canManage) h += '<button class="btn plus" data-act="add-proom" data-partner="' + esc(p.id) + '">+ 방 추가</button>';
+    h += '<p class="hint">방 이름·유형(개인·레슨·합주)·수용 인원·장비·운영 시간을 등록하면 연습생 예약 화면에 바로 나타납니다. <b>비활성</b> 방은 새 예약 선택에서 빠집니다.</p>';
+    h += '</section>';
+
+    /* ── 연습생 예약 ── */
+    var date = S.proomDate || today;
+    var filter = S.proomFilter || 'all';
+    if (filter !== 'all' && !rooms.some(function (r) { return r.id === filter; })) filter = S.proomFilter = 'all';
+    var dayBookings = (S.roomBookings || []).filter(function (b) {
+      return b.partner_id === p.id && String(b.booking_date || '').slice(0, 10) === date && (filter === 'all' || bookingRoomKey(b) === filter);
+    }).sort(function (a, b) { return num0(a.start_min) - num0(b.start_min); });
+    h += '<section class="card" id="proomBookingCard" data-pbid="' + esc(p.id) + '"><h2 class="ct">연습생 예약 <span class="cnt">' + esc(date) + ' (' + dowLabel(date) + ') · ' + dayBookings.length + '건</span></h2>';
+    h += '<div class="roombar" id="proomDateBar">' +
+      '<button class="btn pill" data-act="proom-date" data-delta="-1" aria-label="이전 날">◀</button>' +
+      '<input type="date" class="datein" id="proomDate" value="' + esc(date) + '" aria-label="예약 날짜">' +
+      '<span class="roomdow">' + dowLabel(date) + '요일</span>' +
+      '<button class="btn pill" data-act="proom-date" data-delta="1" aria-label="다음 날">▶</button>' +
+      '<button class="btn pill" data-act="proom-date" data-delta="0">오늘</button>' +
+      '</div>';
+    if (rooms.length) {
+      h += '<div class="chips" id="proomFilterChips">' + [['all', '전체 방']].concat(rooms.map(function (r) { return [r.id, r.name + (r.is_active === false ? ' (비활성)' : '')]; })).map(function (f) {
+        return '<button class="chip" data-act="proom-filter" data-f="' + esc(f[0]) + '" aria-pressed="' + (filter === f[0] ? 'true' : 'false') + '">' + esc(f[1]) + '</button>';
+      }).join('') + '</div>';
+    }
+    if (!dayBookings.length) h += '<div class="empty sm" id="proomBookingEmpty">' + esc(date) + ' (' + dowLabel(date) + ') 연습생 예약이 없습니다.</div>';
+    else {
+      h += '<div class="blist" id="proomBookingList">';
+      dayBookings.forEach(function (b) {
+        var mins = num0(b.end_min) - num0(b.start_min);
+        var stTag = b.status === 'cancelled' ? 't-excl' : (b.status === 'completed' ? 't-done' : 't-waiting');
+        var meta = [b.phone, b.memo].filter(Boolean).map(function (x) { return esc(x); }).join(' · ');
+        h += '<div class="brow2 pbrow" data-pbooking="' + esc(b.id) + '" data-proom="' + esc(bookingRoomKey(b)) + '" data-status="' + esc(b.status || 'reserved') + '">' +
+          '<div class="b-main"><div class="b-time">' + minLabel(b.start_min) + '~' + minLabel(b.end_min) + ' <i>' + durLabel(mins) + '</i> · ' + esc(roomNameOfBooking(b)) + '</div>' +
+          '<div class="b-name">' + esc(b.booker_name || '(이름 없음)') + ' <span class="tag ' + stTag + '">' + (ROOM_STATUS[b.status] || '예약') + '</span></div>' +
+          (meta ? '<div class="b-meta">' + meta + '</div>' : '') + '</div>' +
+          (canManage ? '<div class="b-act"><button class="btn pill" data-act="edit-pbooking" data-id="' + esc(b.id) + '">수정</button></div>' : '') +
+          '</div>';
+      });
+      h += '</div>';
+    }
+    if (canManage) h += '<button class="btn plus" data-act="add-pbooking" data-partner="' + esc(p.id) + '">+ 예약 추가</button>';
+    h += '<p class="hint">같은 방·같은 시간에는 겹쳐서 예약할 수 없고, 방 운영 시간 안에서만 예약됩니다.</p>';
+    h += '</section>';
+    return h;
+  }
+
+  /* ── 협력사·제휴 강사: 🥁 연습실·방 관리 탭 ── */
+  function renderProoms() {
+    var own = findById(S.partners, S.profile.partner_id) || S.partners[0];
+    var h = '<h1 class="pt">🥁 연습실·방 관리</h1><p class="ps">' + (own ? esc(own.name) + ' · ' : '') + '우리 연습실 방 구축 · 연습생 예약</p>';
+    if (S.roomMissing) {
+      h += '<div class="hintbox warn" id="proomMissingNote"><b>연습실 DB(migration_practice_room.sql · migration_partner_rooms.sql) 실행 필요</b><br>' +
+        'Supabase SQL Editor에서 <b>supabase/migration_practice_room.sql</b>과 <b>supabase/migration_partner_rooms.sql</b>을 차례로 실행한 뒤 새로고침해 주세요. ' +
+        ROOM_MISSING_LINK_PR + ' 보기 · ' + ROOM_MISSING_LINK_PARTNER + ' 보기</div>';
+    }
+    if (!own) return h + '<div class="empty">연결된 협력사 정보가 없습니다. 메인 관리자에게 문의하세요.</div>';
+    h += renderPartnerRoomsPanel(own, { canManage: true });
     return h;
   }
 
@@ -1919,6 +2231,75 @@
     return h;
   }
 
+  /* ── 협력사 연습실 방 시트 (추가·수정) ── */
+  function sheetProomHtml() {
+    var s = S.sheet;
+    var r = s.id ? findById(S.rooms, s.id) : null;
+    var editing = !!r;
+    var pid = r ? (r.partner_id || null) : (s.partnerId || null);
+    var p = pid ? findById(S.partners, pid) : null;
+    if (!pid || !p || !canManageRooms(pid)) {
+      return '<div class="sheet-h"><h2>안내</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div><p class="sh-sub">연습실 방을 관리할 권한이 없습니다.</p>';
+    }
+    var d = r || { name: '', room_type: '개인', capacity: 1, equipment_note: '', open_time: '09:00', close_time: '22:00', is_active: true };
+    var h = '<div class="sheet-h"><h2>' + (editing ? '연습실 방 수정' : '연습실 방 추가') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+    h += '<p class="sh-sub">' + esc(p.name) + ' · 방 이름·유형·수용 인원·운영 시간을 정하면 연습생 예약 화면에 바로 나타납니다.</p>';
+    h += '<form data-form="proom" data-id="' + (editing ? esc(r.id) : '') + '" data-partner="' + esc(pid) + '" novalidate>';
+    h += '<label class="fld"><span>방 이름</span><input id="f-rmname" autocomplete="off" placeholder="예: 합주실 A · 연습방 1" value="' + esc(d.name || '') + '"></label>';
+    h += '<div class="fld"><span>방 유형</span><div class="seg" id="rmTypeSeg">' + ROOM_TYPES.map(function (t) {
+      return '<button type="button" data-act="set-rmtype" data-kind="' + esc(t) + '" aria-pressed="' + ((d.room_type || '개인') === t ? 'true' : 'false') + '">' + esc(t) + '</button>';
+    }).join('') + '</div><input type="hidden" id="f-rmtype" value="' + esc(d.room_type || '개인') + '"></div>';
+    h += '<div class="fld-row"><label class="fld"><span>수용 인원 (명)</span><input id="f-rmcap" inputmode="numeric" autocomplete="off" value="' + esc(String(num0(d.capacity || 1))) + '"></label>' +
+      '<label class="fld"><span>운영 상태</span><select id="f-rmactive">' + [['true', '운영 중'], ['false', '비활성 (예약 선택 제외)']].map(function (o) {
+        return '<option value="' + o[0] + '"' + ((d.is_active === false ? 'false' : 'true') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>운영 시작</span><input id="f-rmopen" type="time" value="' + esc(d.open_time || '09:00') + '"></label>' +
+      '<label class="fld"><span>운영 종료</span><input id="f-rmclose" type="time" value="' + esc(d.close_time || '22:00') + '"></label></div>';
+    h += '<label class="fld"><span>장비 메모 (선택)</span><textarea id="f-rmequip" placeholder="예: 드럼 세트 · 앰프 2 · 방음">' + esc(d.equipment_note || '') + '</textarea></label>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (editing ? '방 저장' : '방 추가') + '</button></form>';
+    if (editing) h += '<div class="btnrow"><button class="btn danger" type="button" data-act="ask-delete-proom" data-id="' + esc(r.id) + '">방 삭제</button></div>';
+    return h;
+  }
+
+  /* ── 협력사 연습생 예약 시트 (추가·수정) ── */
+  function sheetPBookingHtml() {
+    var s = S.sheet;
+    var b = s.id ? findBookingById(s.id) : null;
+    var editing = !!b;
+    var pid = b ? (b.partner_id || null) : (s.partnerId || null);
+    var p = pid ? findById(S.partners, pid) : null;
+    if (!pid || !p || !canManageRooms(pid)) {
+      return '<div class="sheet-h"><h2>안내</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div><p class="sh-sub">연습생 예약을 관리할 권한이 없습니다.</p>';
+    }
+    var rooms = partnerRooms(pid);
+    var activeRooms = rooms.filter(roomIsActive);
+    var curRoomId = b ? bookingRoomKey(b) : (activeRooms[0] ? activeRooms[0].id : (rooms[0] ? rooms[0].id : ''));
+    var d = b || { booking_date: S.proomDate || ymd(new Date()), start_min: 840, end_min: 960, booker_name: '', phone: '', status: 'reserved', memo: '' };
+    var opts = rooms.filter(function (r) { return roomIsActive(r) || r.id === curRoomId; });
+    var h = '<div class="sheet-h"><h2>' + (editing ? '연습생 예약 수정' : '연습생 예약 추가') + '</h2><button class="x" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+    h += '<p class="sh-sub">' + esc(p.name) + ' · 방과 시간을 고르면 같은 방 겹침은 저장되지 않습니다.</p>';
+    h += '<form data-form="pbooking" data-id="' + (editing ? esc(b.id) : '') + '" data-partner="' + esc(pid) + '" novalidate>';
+    if (!opts.length) h += '<div class="hintbox warn">예약할 수 있는 방이 없습니다. 먼저 [방 추가]로 연습실 방을 만들어 주세요.</div>';
+    h += '<label class="fld"><span>연습실 방</span><select id="f-pbroom">' + opts.map(function (r) {
+      return '<option value="' + esc(r.id) + '"' + (curRoomId === r.id ? ' selected' : '') + '>' + esc(r.name) + ' · ' + esc(r.room_type || '개인') + ' (' + esc(r.open_time || '09:00') + '~' + esc(r.close_time || '22:00') + ')' + (roomIsActive(r) ? '' : ' · 비활성') + '</option>';
+    }).join('') + '</select></label>';
+    h += '<div class="fld-row"><label class="fld"><span>날짜</span><input id="f-pbdate" type="date" value="' + esc(String(d.booking_date).slice(0, 10)) + '"></label>' +
+      '<label class="fld"><span>예약 상태</span><select id="f-pbstatus">' + ['reserved', 'completed', 'cancelled'].map(function (k) {
+        return '<option value="' + k + '"' + ((d.status || 'reserved') === k ? ' selected' : '') + '>' + ROOM_STATUS[k] + '</option>';
+      }).join('') + '</select></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>시작</span><select id="f-pbstart">' + optList(480, 1350, 30, d.start_min) + '</select></label>' +
+      '<label class="fld"><span>종료</span><select id="f-pbend">' + optList(510, 1380, 30, d.end_min) + '</select></label></div>';
+    h += '<div class="fld-row"><label class="fld"><span>예약자(연습생) 이름</span><input id="f-pbname" autocomplete="off" placeholder="예: 홍길동" value="' + esc(d.booker_name || '') + '"></label>' +
+      '<label class="fld"><span>연락처 (선택)</span><input id="f-pbphone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000" value="' + esc(d.phone || '') + '"></label></div>';
+    h += '<label class="fld"><span>메모 (선택)</span><input id="f-pbmemo" autocomplete="off" placeholder="예: 합주 연습 · 개인 레슨" value="' + esc(d.memo || '') + '"></label>';
+    h += '<p class="hint">방 운영 시간 안에서만 예약할 수 있습니다.</p>';
+    h += '<p class="err" id="sheetErr"></p>';
+    h += '<button class="btn wide" type="submit">' + (editing ? '예약 저장' : '연습생 예약 등록') + '</button></form>';
+    if (editing) h += '<div class="btnrow"><button class="btn danger" type="button" data-act="ask-delete-pbooking" data-id="' + esc(b.id) + '">예약 삭제</button></div>';
+    return h;
+  }
+
   async function submitBooking(form) {
     var id = form.dataset.id || null;
     var date = val('f-bdate');
@@ -1930,12 +2311,8 @@
     var name = val('f-bname').trim();
     if (memberId && !name) { var mm = findById(S.members, memberId); if (mm) name = mm.name; }
     if (!name) return failSheet('예약자 이름을 입력하세요.');
-    var clash = null;
-    (S.roomBookings || []).forEach(function (b) {
-      if (clash || b.id === id) return;
-      if (b.status === 'cancelled') return;
-      if (String(b.booking_date).slice(0, 10) !== date || b.room !== room) return;
-      if (num0(b.start_min) < eMin && num0(b.end_min) > sMin) clash = b;
+    var clash = findBookingClash(S.roomBookings, {
+      id: id, booking_date: date, start_min: sMin, end_min: eMin, room: room, room_id: hqRoomIdForCode(room), partner_id: null, status: val('f-bstatus') || 'reserved'
     });
     if (clash) {
       return failSheet('같은 방 같은 시간에 이미 예약이 있습니다: ' + (clash.booker_name || '예약') + ' (' + minLabel(clash.start_min) + '~' + minLabel(clash.end_min) + ')');
@@ -1949,6 +2326,8 @@
       phone: val('f-bphone').trim(), amount: Math.round(amount), pay_status: payStatus,
       pay_method: payStatus === 'member' ? '월회원' : '', status: val('f-bstatus') || 'reserved', memo: val('f-bmemo').trim()
     };
+    /* migration_partner_rooms.sql 적용 후에는 본점 예약도 room_id(본점 1·2·3번·패드·보컬 방) 로 연결합니다. */
+    if (S.rooms && S.rooms.length) { data.room_id = hqRoomIdForCode(room); data.partner_id = null; }
     S.roomDate = date; S.roomMonth = date.slice(0, 7);
     var res = await opSaveBooking(data, id);
     if (res.error) return failSheet(res.error);
@@ -1977,6 +2356,81 @@
     toast(id ? '4층 연습실 월회원 정보를 저장했습니다.' : '4층 연습실 월회원을 등록했습니다.');
   }
 
+  async function submitProom(form) {
+    var id = form.dataset.id || null;
+    var existing = id ? findById(S.rooms, id) : null;
+    var pid = existing ? (existing.partner_id || null) : (form.dataset.partner || null);
+    if (!pid || !findById(S.partners, pid) || !canManageRooms(pid)) return failSheet('이 연습실 방을 관리할 권한이 없습니다.');
+    if (S.mode === 'supa' && S.roomMissing) return failSheet('연습실 DB(migration_partner_rooms.sql) 실행 후 사용할 수 있습니다.');
+    var name = val('f-rmname').trim();
+    if (!name) return failSheet('방 이름을 입력하세요.');
+    if (name.length > 40) return failSheet('방 이름은 40자 이하로 입력하세요.');
+    var dup = false;
+    (S.rooms || []).forEach(function (r) {
+      if (r.id === id) return;
+      if ((r.partner_id || null) !== pid) return;
+      if (String(r.name || '').trim().toLowerCase() === name.toLowerCase()) dup = true;
+    });
+    if (dup) return failSheet('같은 이름의 방이 이미 있습니다.');
+    var roomType = val('f-rmtype') || '개인';
+    if (ROOM_TYPES.indexOf(roomType) < 0) roomType = '개인';
+    var cap = Number(String(val('f-rmcap') || '').replace(/[^0-9]/g, ''));
+    if (!isFinite(cap) || cap < 1) cap = 1;
+    if (cap > 200) return failSheet('수용 인원은 200명 이하로 입력하세요.');
+    var open = val('f-rmopen') || '09:00', close = val('f-rmclose') || '22:00';
+    if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(open) || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(close)) return failSheet('운영 시간을 확인하세요.');
+    if (close <= open) return failSheet('운영 종료 시간은 시작 시간보다 늦어야 합니다.');
+    var siblings = (S.rooms || []).filter(function (r) { return (r.partner_id || null) === pid; });
+    var maxOrder = 0;
+    siblings.forEach(function (r) { if (num0(r.sort_order) > maxOrder) maxOrder = num0(r.sort_order); });
+    var data = {
+      partner_id: pid, name: name, room_type: roomType, capacity: Math.round(cap),
+      equipment_note: val('f-rmequip').trim(), open_time: open, close_time: close,
+      is_active: val('f-rmactive') !== 'false'
+    };
+    if (!id) data.sort_order = maxOrder + 1;
+    var res = await opSaveRoom(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(id ? '연습실 방을 저장했습니다.' : '연습실 방을 추가했습니다.');
+  }
+
+  async function submitPBooking(form) {
+    var id = form.dataset.id || null;
+    var existing = id ? findBookingById(id) : null;
+    var pid = existing ? (existing.partner_id || null) : (form.dataset.partner || null);
+    if (!pid || !findById(S.partners, pid) || !canManageRooms(pid)) return failSheet('이 연습생 예약을 관리할 권한이 없습니다.');
+    if (S.mode === 'supa' && S.roomMissing) return failSheet('연습실 DB(migration_partner_rooms.sql) 실행 후 사용할 수 있습니다.');
+    var roomId = val('f-pbroom') || '';
+    var room = findById(S.rooms, roomId);
+    if (!room || (room.partner_id || null) !== pid) return failSheet('연습실 방을 선택하세요.');
+    if (!roomIsActive(room)) return failSheet('비활성 방에는 새 예약을 등록할 수 없습니다. 방을 활성화한 뒤 다시 시도해 주세요.');
+    var date = val('f-pbdate');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return failSheet('날짜를 선택하세요.');
+    var sMin = Number(val('f-pbstart')), eMin = Number(val('f-pbend'));
+    if (!(eMin > sMin)) return failSheet('종료 시간은 시작 시간보다 늦어야 합니다.');
+    var open = room.open_time || '09:00', close = room.close_time || '22:00';
+    if (minLabel(sMin) < open || minLabel(eMin) > close) return failSheet('운영 시간(' + open + '~' + close + ') 안에서만 예약할 수 있습니다.');
+    var name = val('f-pbname').trim();
+    if (!name) return failSheet('예약자(연습생) 이름을 입력하세요.');
+    var status = val('f-pbstatus') || 'reserved';
+    if (['reserved', 'completed', 'cancelled'].indexOf(status) < 0) status = 'reserved';
+    var clash = findBookingClash(S.roomBookings, { id: id, booking_date: date, start_min: sMin, end_min: eMin, room: room.id, room_id: room.id, partner_id: pid, status: status });
+    if (clash) {
+      return failSheet('같은 방 같은 시간에 이미 예약이 있습니다: ' + (clash.booker_name || '예약') + ' (' + minLabel(clash.start_min) + '~' + minLabel(clash.end_min) + ')');
+    }
+    var data = {
+      booking_date: date, start_min: sMin, end_min: eMin, room: room.id, room_id: room.id, partner_id: pid,
+      member_id: null, booker_name: name, phone: val('f-pbphone').trim(), amount: 0, pay_status: 'paid',
+      pay_method: '협력사 예약', status: status, memo: val('f-pbmemo').trim()
+    };
+    S.proomDate = date;
+    var res = await opSaveBooking(data, id);
+    if (res.error) return failSheet(res.error);
+    closeSheet();
+    toast(id ? '연습생 예약을 저장했습니다.' : '연습생 예약을 등록했습니다.');
+  }
+
   /* ═════════════════════════ 감사 로그 문구 ═════════════════════════ */
   function parseObj(x) {
     if (!x) return null;
@@ -1996,12 +2450,21 @@
       }
       return '4층 연습실 회비 기록을 정리했습니다';
     }
+    if (table === 'practice_rooms') {
+      var rr0 = after || before || {};
+      var rn0 = rr0.name || '연습실 방';
+      if (a.action === 'insert') return '연습실 방 ‘' + rn0 + '’을 추가했습니다';
+      if (a.action === 'delete') return '연습실 방 ‘' + rn0 + '’을 삭제했습니다';
+      if (before && after && before.is_active !== after.is_active) return '연습실 방 ‘' + rn0 + '’을 ' + (after.is_active === false ? '비활성' : '운영 중') + '(으)로 바꿨습니다';
+      return '연습실 방 ‘' + rn0 + '’을 수정했습니다';
+    }
     if (table === 'practice_room_bookings') {
       var br = after || before || {};
       var bm = (br.booking_date ? String(br.booking_date).slice(5, 10) + ' ' : '') + (br.start_min != null ? minLabel(br.start_min) + '~' + minLabel(br.end_min) + ' ' : '');
-      if (a.action === 'insert') return '4층 연습실 예약(' + bm + (br.booker_name || '') + ')을 추가했습니다';
-      if (a.action === 'delete') return '4층 연습실 예약(' + bm + (br.booker_name || '') + ')을 삭제했습니다';
-      return '4층 연습실 예약(' + bm + ')을 수정했습니다';
+      var brRoom = br.partner_id ? roomNameOfBooking(br) + ' ' : '';
+      if (a.action === 'insert') return '연습실 예약(' + brRoom + bm + (br.booker_name || '') + ')을 추가했습니다';
+      if (a.action === 'delete') return '연습실 예약(' + brRoom + bm + (br.booker_name || '') + ')을 삭제했습니다';
+      return '연습실 예약(' + brRoom + bm + ')을 수정했습니다';
     }
     if (table === 'payments') {
       var row = after || before || {};
@@ -2059,6 +2522,8 @@
     else if (s.type === 'request') inner = sheetRequestHtml();
     else if (s.type === 'booking') inner = sheetBookingHtml();
     else if (s.type === 'roommember') inner = sheetRoomMemberHtml();
+    else if (s.type === 'proom') inner = sheetProomHtml();
+    else if (s.type === 'pbooking') inner = sheetPBookingHtml();
     else if (s.type === 'confirm') inner = sheetConfirmHtml();
     root.innerHTML = '<div class="backdrop" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true">' + inner + '</div>';
     document.documentElement.classList.add('sheet-open');
@@ -2323,6 +2788,7 @@
         try { localStorage.setItem(LS.ROLE, nr); } catch (err) {}
         S.sheet = null; S.detailPartnerId = null; S.tab = TABS_BY_ROLE[nr][0]; S.filter = 'all';
         S.roomMonth = S.month; S.roomDate = ymd(new Date()); S.roomFilter = 'all';
+        S.roomScope = 'hq'; S.proomDate = ymd(new Date()); S.proomFilter = 'all';
         loadDemoIntoState();
         NAV.replaceNext = true; // 역할 선택 시트 자리를 새 역할 화면으로 바꿔, 뒤로가기 = 이전 역할 화면
         render();
@@ -2398,6 +2864,22 @@
       if (act === 'confirm-yes') {
         var k = el.getAttribute('data-kind'), cid = el.getAttribute('data-id');
         if (k === 'reset-demo') { try { localStorage.removeItem(LS.DEMO); } catch (err) {} location.reload(); return; }
+        if (k === 'delete-proom') {
+          var dpr = findById(S.rooms, cid);
+          if (!dpr || !canManageRooms(dpr.partner_id || null)) return;
+          S.sheet = null;
+          var rpr = await opDeleteRoom(cid);
+          if (rpr.error) return toast('삭제 실패: ' + rpr.error);
+          toast('연습실 방을 삭제했습니다.'); return;
+        }
+        if (k === 'delete-pbooking') {
+          var dpb = findBookingById(cid);
+          if (!dpb || !canManageRooms(dpb.partner_id || null)) return;
+          S.sheet = null;
+          var rpb = await opDeleteBooking(cid);
+          if (rpb.error) return toast('삭제 실패: ' + rpb.error);
+          toast('연습생 예약을 삭제했습니다.'); return;
+        }
         if (role !== 'owner') return;
         if (k === 'delete-partner') {
           S.sheet = null;
@@ -2491,6 +2973,59 @@
           : '‘' + rMem.name + '’ 님 ' + fmtMonth(rMonth) + ' 회비를 미납으로 되돌렸습니다 · 악보 권한 중지.');
         return;
       }
+      /* ── 협력사별 연습실 방·연습생 예약 ── */
+      if (act === 'room-scope') {
+        S.roomScope = el.getAttribute('data-scope') || 'hq';
+        S.sheet = null; S.proomFilter = 'all';
+        render(); window.scrollTo(0, 0); return;
+      }
+      if (act === 'proom-date') {
+        var pdd = el.getAttribute('data-delta');
+        S.proomDate = (pdd === '0') ? ymd(new Date()) : shiftDate(S.proomDate || ymd(new Date()), Number(pdd) || 0);
+        render(); return;
+      }
+      if (act === 'proom-filter') { S.proomFilter = el.getAttribute('data-f') || 'all'; render(); return; }
+      if (act === 'add-proom') { openSheet({ type: 'proom', id: null, partnerId: el.getAttribute('data-partner') || null }); return; }
+      if (act === 'edit-proom') {
+        var prm = findById(S.rooms, id); if (!prm) return;
+        if (!canManageRooms(prm.partner_id || null)) return;
+        openSheet({ type: 'proom', id: id }); return;
+      }
+      if (act === 'toggle-proom') {
+        var trm = findById(S.rooms, id); if (!trm) return;
+        if (!canManageRooms(trm.partner_id || null)) return;
+        var nextActive = trm.is_active === false;
+        var tres = await opSaveRoom({ is_active: nextActive }, id);
+        if (tres.error) return toast('변경 실패: ' + tres.error);
+        toast(nextActive ? '‘' + trm.name + '’ 방을 활성화했습니다.' : '‘' + trm.name + '’ 방을 비활성화했습니다.');
+        return;
+      }
+      if (act === 'ask-delete-proom') {
+        var drm = findById(S.rooms, id); if (!drm || !canManageRooms(drm.partner_id || null)) return;
+        var rBookCnt = (S.roomBookings || []).filter(function (b) { return bookingRoomKey(b) === drm.id; }).length;
+        openSheet({ type: 'confirm', kind: 'delete-proom', id: id, title: '연습실 방 삭제', okLabel: '삭제',
+          msg: '<b>' + esc(drm.name) + '</b> 방' + (rBookCnt ? '과 이 방의 예약 ' + rBookCnt + '건' : '') + '을 삭제합니다. 되돌릴 수 없습니다.' });
+        return;
+      }
+      if (act === 'set-rmtype') {
+        var rtk = el.getAttribute('data-kind') || '개인';
+        var rth = document.getElementById('f-rmtype'); if (rth) rth.value = rtk;
+        var rsg = el.closest('.seg');
+        if (rsg) Array.prototype.forEach.call(rsg.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); });
+        return;
+      }
+      if (act === 'add-pbooking') { openSheet({ type: 'pbooking', id: null, partnerId: el.getAttribute('data-partner') || null }); return; }
+      if (act === 'edit-pbooking') {
+        var epb = findBookingById(id); if (!epb) return;
+        if (!canManageRooms(epb.partner_id || null)) return;
+        openSheet({ type: 'pbooking', id: id }); return;
+      }
+      if (act === 'ask-delete-pbooking') {
+        var pbd = findBookingById(id); if (!pbd || !canManageRooms(pbd.partner_id || null)) return;
+        openSheet({ type: 'confirm', kind: 'delete-pbooking', id: id, title: '연습생 예약 삭제', okLabel: '삭제',
+          msg: '<b>' + esc(String(pbd.booking_date).slice(0, 10)) + ' ' + minLabel(pbd.start_min) + '~' + minLabel(pbd.end_min) + '</b> ' + esc(pbd.booker_name || '') + ' 예약을 삭제합니다. 되돌릴 수 없습니다.' });
+        return;
+      }
       if (act === 'req-status') {
         if (role !== 'owner' && role !== 'sub_admin') return;
         var st = el.getAttribute('data-status');
@@ -2572,6 +3107,8 @@
       else if (kind === 'member') await submitMember(form);
       else if (kind === 'booking') await submitBooking(form);
       else if (kind === 'roommember') await submitRoomMember(form);
+      else if (kind === 'proom') await submitProom(form);
+      else if (kind === 'pbooking') await submitPBooking(form);
       else if (kind === 'request') await submitRequest(form);
     } catch (err) {
       console.error(err);
@@ -2596,11 +3133,17 @@
   document.addEventListener('change', function (e) {
     var t = e.target; if (!t) return;
     if (t.id === 'roomDate') { if (t.value) { S.roomDate = t.value; render(); } return; }
+    if (t.id === 'proomDate') { if (t.value) { S.proomDate = t.value; render(); } return; }
     if (t.id === 'f-bmember') { applyBookingMemberChoice(t.value || ''); return; }
     if (t.id === 'f-bstart' || t.id === 'f-bend') {
       var sEl = document.getElementById('f-bstart'), eEl = document.getElementById('f-bend');
       if (sEl && eEl && Number(eEl.value) <= Number(sEl.value)) eEl.value = String(Math.min(1380, Number(sEl.value) + 90));
       updateBookingPreview(); return;
+    }
+    if (t.id === 'f-pbstart' || t.id === 'f-pbend') {
+      var psEl = document.getElementById('f-pbstart'), peEl = document.getElementById('f-pbend');
+      if (psEl && peEl && Number(peEl.value) <= Number(psEl.value)) peEl.value = String(Math.min(1380, Number(psEl.value) + 60));
+      return;
     }
     if (t.id === 'f-bpay' || t.id === 'f-bamount') updateBookingPreview();
   });

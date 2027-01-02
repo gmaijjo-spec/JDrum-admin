@@ -1,5 +1,5 @@
 {
-  "total": 68,
+  "total": 74,
   "fail": 0,
   "results": [
     {
@@ -100,9 +100,9 @@
     },
     {
       "scenario": "S4-협력사",
-      "step": "partner_admin 3탭",
+      "step": "partner_admin 4탭(연습실·방 관리 포함)",
       "pass": true,
-      "detail": "['our', 'bill', 'requests']"
+      "detail": "['our', 'bill', 'prooms', 'requests']"
     },
     {
       "scenario": "S4-협력사",
@@ -124,9 +124,9 @@
     },
     {
       "scenario": "S5-제휴강사",
-      "step": "instructor_admin 3탭",
+      "step": "instructor_admin 4탭(연습실·방 관리 포함)",
       "pass": true,
-      "detail": "['our', 'bill', 'requests']"
+      "detail": "['our', 'bill', 'prooms', 'requests']"
     },
     {
       "scenario": "S5-제휴강사",
@@ -382,9 +382,45 @@
     },
     {
       "scenario": "S10-협력사",
-      "step": "partner_admin: 4층 연습실 탭 없음",
+      "step": "partner_admin: 본점 4층 탭 없음 · 연습실·방 관리 탭 있음",
       "pass": true,
-      "detail": "['our', 'bill', 'requests']"
+      "detail": "['our', 'bill', 'prooms', 'requests']"
+    },
+    {
+      "scenario": "S11-협력사방",
+      "step": "협력사 연습실·방 관리: 자기 방 1개(합주실 A)만 · 본점·타사 방 비노출",
+      "pass": true,
+      "detail": "🥁 연습실·방 관리 |  | 리듬 드럼동호회 · 우리 연습실 방 구축 · 연습생 예약 |  | 내 연습실 방 | 1개 · 운영 1개 | 합주실 A | 합주 | 운영 중 | 수용 6명 · 10:00~22:00 · 드럼 세트·앰프 | 수정 | 비활성 | 삭제 | + 방 추가 |  | 방 이름·유형(개인·레슨·합주)·수용 인원·장비·운영 시간을 등록하면 연습생 예약 화면에 바로 "
+    },
+    {
+      "scenario": "S11-협력사방",
+      "step": "방 추가 → 2개 · 스텁 DB practice_rooms 에 partner_id=p-club 로 insert",
+      "pass": true,
+      "detail": "['합주실 A', 'QA 스텁 방']"
+    },
+    {
+      "scenario": "S11-협력사방",
+      "step": "예약 시트 방 선택지 = 자기 방 2개(합주실 A · QA 스텁 방) · 비활성 방 없음",
+      "pass": true,
+      "detail": "[['room-club-1', '합주실 A · 합주 (10:00~22:00)'], ['new-ysnbz7qxcvj', 'QA 스텁 방 · 레슨 (09:00~22:00)']]"
+    },
+    {
+      "scenario": "S11-협력사방",
+      "step": "연습생 예약 등록 → 1건 · DB insert(partner_id=p-club · room_id=new)",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "scenario": "S11-격리",
+      "step": "본점 예약(스텁 DB)에는 영향 없음 — HQ 예약 여전히 partner_id null 2건",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "S11-격리",
+      "step": "instructor_admin: 자기 방 1개(개인 레슨방)만 · 타 협력사 방·예약 비노출",
+      "pass": true,
+      "detail": "🥁 연습실·방 관리 |  | 원스틱 드럼레슨 · 우리 연습실 방 구축 · 연습생 예약 |  | 내 연습실 방 | 1개 · 운영 1개 | 개인 레슨방 | 레슨 | 운영 중 | 수용 1명 · 10:00~22:00 | 수정 | 비활성 | 삭제 | + 방 추가 |  | 방 이름·유형(개인·레슨·합주)·수용 인원·장비·운영 시간을 등록하면 연습생 예약 화면에 바로 나타납니다. 비활성"
     },
     {
       "scenario": "S10-미적용",
@@ -396,7 +432,7 @@
       "scenario": "S10-미적용",
       "step": "연습실 탭에 migration_practice_room.sql 실행 필요 안내",
       "pass": true,
-      "detail": "4층 연습실 |  | 월회원 예약 · 월별 회비 납부 → 악보 권한 자동 연동 |  | 4층 연습실 DB(migration_practice_room.sql) 실행 필요 | Supabase SQL Editor에서 supabase/migration_practice_room.sql을 실행한 뒤 새로고침해 주세"
+      "detail": "4층 연습실 |  | 월회원 예약 · 월별 회비 납부 → 악보 권한 자동 연동 · 협력사별 연습실 방·예약 관리 |  | 연습실 DB(migration_practice_room.sql · migration_partner_rooms.sql) 실행 필요 | Supabase SQL Editor에서 supaba"
     },
     {
       "scenario": "S10-미적용",

@@ -67,7 +67,7 @@ with sync_playwright() as p:
     pg.click('.roleopt[data-role="partner_admin"]'); pg.wait_for_timeout(250)
     tabs_p = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
     tp = pg.inner_text('body')
-    rec('협력사 회장님 전환 (자기 곳만)', '협력사' in pg.inner_text('.role-btn') and tabs_p == ['our', 'bill', 'requests'] and '리듬 드럼동호회' in tp and '스틱 음악학원' not in tp, tp[:140].replace('\n', ' | '))
+    rec('협력사 회장님 전환 (자기 곳만)', '협력사' in pg.inner_text('.role-btn') and tabs_p == ['our', 'bill', 'prooms', 'requests'] and '리듬 드럼동호회' in tp and '스틱 음악학원' not in tp, tp[:140].replace('\n', ' | '))
     pg.click('.role-btn'); pg.wait_for_timeout(200)
     pg.click('.roleopt[data-role="instructor_admin"]'); pg.wait_for_timeout(250)
     pg.click('button.tab[data-tab="bill"]'); pg.wait_for_timeout(250)

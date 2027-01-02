@@ -55,8 +55,17 @@ STUB = r"""
       { id:'prp-6', member_id:'m-r6', month:'2027-01', amount:100000, status:'unpaid', paid_at:null, confirmed_by:'' }
     ],
     practice_room_bookings: [
-      { id:'prb-1', booking_date:__today, start_min:840, end_min:960, room:'r1', member_id:'m-r5', booker_name:'연습실회원 05', phone:'010-0000-0305', amount:0, pay_status:'member', pay_method:'월회원', status:'reserved', memo:'', created_at:'2027-01-01T05:00:00Z' },
-      { id:'prb-2', booking_date:__today, start_min:1080, end_min:1170, room:'r2', member_id:null, booker_name:'시간제 손님', phone:'010-0000-0401', amount:20000, pay_status:'unpaid', pay_method:'', status:'reserved', memo:'현장 결제', created_at:'2027-01-01T05:05:00Z' }
+      { id:'prb-1', booking_date:__today, start_min:840, end_min:960, room:'r1', room_id:'hq-1', partner_id:null, member_id:'m-r5', booker_name:'연습실회원 05', phone:'010-0000-0305', amount:0, pay_status:'member', pay_method:'월회원', status:'reserved', memo:'', created_at:'2027-01-01T05:00:00Z' },
+      { id:'prb-2', booking_date:__today, start_min:1080, end_min:1170, room:'r2', room_id:'hq-2', partner_id:null, member_id:null, booker_name:'시간제 손님', phone:'010-0000-0401', amount:20000, pay_status:'unpaid', pay_method:'', status:'reserved', memo:'현장 결제', created_at:'2027-01-01T05:05:00Z' }
+    ],
+    practice_rooms: [
+      { id:'hq-1', partner_id:null, name:'1번 방 (드럼)', room_type:'개인', capacity:1, equipment_note:'드럼 세트', open_time:'09:00', close_time:'22:00', is_active:true, sort_order:1, created_at:'2027-01-01T00:00:00Z' },
+      { id:'hq-2', partner_id:null, name:'2번 방 (드럼)', room_type:'개인', capacity:1, equipment_note:'드럼 세트', open_time:'09:00', close_time:'22:00', is_active:true, sort_order:2, created_at:'2027-01-01T00:00:00Z' },
+      { id:'hq-3', partner_id:null, name:'3번 방 (드럼)', room_type:'개인', capacity:1, equipment_note:'드럼 세트', open_time:'09:00', close_time:'22:00', is_active:true, sort_order:3, created_at:'2027-01-01T00:00:00Z' },
+      { id:'hq-pad', partner_id:null, name:'패드 연습실', room_type:'개인', capacity:2, equipment_note:'전자드럼 패드', open_time:'09:00', close_time:'22:00', is_active:true, sort_order:4, created_at:'2027-01-01T00:00:00Z' },
+      { id:'hq-vocal', partner_id:null, name:'보컬·색소폰 연습실', room_type:'개인', capacity:2, equipment_note:'마이크·앰프', open_time:'09:00', close_time:'22:00', is_active:true, sort_order:5, created_at:'2027-01-01T00:00:00Z' },
+      { id:'room-club-1', partner_id:'p-club', name:'합주실 A', room_type:'합주', capacity:6, equipment_note:'드럼 세트·앰프', open_time:'10:00', close_time:'22:00', is_active:true, sort_order:1, created_at:'2027-01-01T00:30:00Z' },
+      { id:'room-inst-1', partner_id:'p-inst', name:'개인 레슨방', room_type:'레슨', capacity:1, equipment_note:'', open_time:'10:00', close_time:'22:00', is_active:true, sort_order:1, created_at:'2027-01-01T00:30:00Z' }
     ],
     pricing_config: [{ id:1, personal_monthly:7000, club_base:30000, club_limit:15, club_extra:2000, academy_base:50000, academy_limit:30, academy_extra:2000, instructor_base:100000, instructor_rent_cap:100000, bank_notice:'' }],
     payments: [
@@ -103,15 +112,17 @@ STUB = r"""
   function exec(q){
     var t = q.name, rows = DB[t] || [];
     if (state.failMode === 'PGRST205') return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public." + t + "' in the schema cache" } };
-    var roomTbl = (t === 'practice_room_bookings' || t === 'practice_room_payments');
+    var roomTbl = (t === 'practice_room_bookings' || t === 'practice_room_payments' || t === 'practice_rooms');
     if (state.failMode === 'ROOM_MISSING' && roomTbl) return { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public." + t + "' in the schema cache" } };
     var role = roleOf(), partnerId = partnerOf();
     var STAFF = (role === 'owner' || role === 'sub_admin');
+    var POWNER = (role === 'partner_admin' || role === 'instructor_admin');
     if (t === 'partners' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.id === partnerId; });
     if (t === 'partner_members' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.partner_id === partnerId; });
     if (t === 'members' && !STAFF) rows = [];
     if (t === 'members' && state.failMode === 'ROOM_MISSING') rows = rows.map(function(x){ var c = Object.assign({}, x); delete c.is_room_member; delete c.room_fee; delete c.room_start_date; delete c.room_end_date; return c; });
-    if (t === 'practice_room_bookings' && !STAFF) rows = [];
+    if (t === 'practice_room_bookings' && !STAFF) rows = rows.filter(function(x){ return POWNER && x.partner_id === partnerId; });
+    if (t === 'practice_rooms' && !STAFF) rows = rows.filter(function(x){ return POWNER && x.partner_id === partnerId; });
     if (t === 'practice_room_payments' && !STAFF) rows = [];
     if (t === 'payments' && (role === 'partner_admin' || role === 'instructor_admin')) rows = rows.filter(function(x){ return x.target_type === 'partner' && x.target_id === partnerId; });
     if (t === 'pricing_config' && role !== 'owner') rows = [];
@@ -127,14 +138,23 @@ STUB = r"""
     }
     if (q.op === 'update') {
       if (t === 'practice_room_payments' && role !== 'owner') return { data: null, error: { code: '42501', message: 'permission denied for table practice_room_payments' } };
-      if (t === 'practice_room_bookings' && !STAFF) return { data: null, error: { code: '42501', message: 'permission denied for table practice_room_bookings' } };
+      if ((t === 'practice_room_bookings' || t === 'practice_rooms') && !STAFF) {
+        var uHits = rows.filter(function(r){ return q.filters.every(function(f){ return r[f[0]] === f[1]; }); });
+        if (!POWNER || uHits.length === 0 || uHits.some(function(r){ return (r.partner_id || null) !== partnerId; })) return { data: null, error: { code: '42501', message: 'permission denied for table ' + t } };
+        uHits.forEach(function(r){ Object.assign(r, q.payload); });
+        return { data: null, error: null };
+      }
       var n = 0;
       rows.forEach(function(r){ if (q.filters.every(function(f){ return r[f[0]] === f[1]; })) { Object.assign(r, q.payload); n++; } });
       return { data: null, error: null };
     }
     if (q.op === 'insert') {
-      if (roomTbl && !STAFF) return { data: null, error: { code: '42501', message: 'permission denied for table ' + t } };
       if (t === 'practice_room_payments' && role !== 'owner') return { data: null, error: { code: '42501', message: 'permission denied for table practice_room_payments' } };
+      if ((t === 'practice_room_bookings' || t === 'practice_rooms') && !STAFF) {
+        var arrI = Array.isArray(q.payload) ? q.payload : [q.payload];
+        if (t === 'practice_room_bookings' && !POWNER) return { data: null, error: { code: '42501', message: 'permission denied for table ' + t } };
+        if (!POWNER || arrI.some(function(x){ return x.partner_id !== partnerId; })) return { data: null, error: { code: '42501', message: 'permission denied for table ' + t } };
+      }
       var arr = Array.isArray(q.payload) ? q.payload : [q.payload];
       arr.forEach(function(x){ var row = Object.assign({ id: 'new-'+Math.random().toString(36).slice(2), created_at: new Date().toISOString() }, x); (DB[t] = DB[t] || []).push(row); });
       return { data: null, error: null };
@@ -150,8 +170,14 @@ STUB = r"""
       return { data: null, error: null };
     }
     if (q.op === 'delete') {
-      if (t === 'practice_room_bookings' && role !== 'owner') return { data: null, error: { code: '42501', message: 'permission denied for table practice_room_bookings' } };
       if (t === 'practice_room_payments' && role !== 'owner') return { data: null, error: { code: '42501', message: 'permission denied for table practice_room_payments' } };
+      if ((t === 'practice_room_bookings' || t === 'practice_rooms') && !STAFF) {
+        var dHits = rows.filter(function(r){ return q.filters.every(function(f){ return r[f[0]] === f[1]; }); });
+        if (!POWNER || dHits.length === 0 || dHits.some(function(r){ return (r.partner_id || null) !== partnerId; })) return { data: null, error: { code: '42501', message: 'permission denied for table ' + t } };
+        var delIds = dHits.map(function(r){ return r.id; });
+        DB[t] = (DB[t] || []).filter(function(r){ return delIds.indexOf(r.id) < 0; });
+        return { data: null, error: null };
+      }
       DB[t] = (DB[t] || []).filter(function(r){ return !q.filters.every(function(f){ return r[f[0]] === f[1]; }); });
       return { data: null, error: null };
     }
@@ -281,7 +307,7 @@ with sync_playwright() as p:
     # partner_admin
     login('partner@test.kr')
     tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
-    rec('S4-협력사', 'partner_admin 3탭', tabs == ['our', 'bill', 'requests'], tabs)
+    rec('S4-협력사', 'partner_admin 4탭(연습실·방 관리 포함)', tabs == ['our', 'bill', 'prooms', 'requests'], tabs)
     t = pg.inner_text('body')
     rec('S4-협력사', '자기 곳만(타사 미노출)', '리듬 드럼동호회' in t and '스틱 음악학원' not in t and '원스틱 드럼레슨' not in t)
     rec('S4-협력사', '우리 회원 17명 · 32,000원 입금 완료', pg.locator('.mrow[data-act="edit-pmember"]').count() == 17 and '32,000원' in pg.inner_text('#main') and '입금 완료' in pg.inner_text('#main'))
@@ -293,7 +319,7 @@ with sync_playwright() as p:
     # instructor_admin
     login('inst@test.kr')
     tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
-    rec('S5-제휴강사', 'instructor_admin 3탭', tabs == ['our', 'bill', 'requests'], tabs)
+    rec('S5-제휴강사', 'instructor_admin 4탭(연습실·방 관리 포함)', tabs == ['our', 'bill', 'prooms', 'requests'], tabs)
     t = pg.inner_text('body')
     rec('S5-제휴강사', '자기 제자 6명·타사/요금 미노출', pg.locator('.mrow[data-act="edit-pmember"]').count() == 6 and '제자 06' in t and '리듬 드럼동호회' not in t and '요금 기준' not in t)
     rec('S5-제휴강사', '제자별 분배 문구(15만→임대 50,000/강사 100,000)', '임대 50,000원 / 강사 100,000원' in pg.inner_text('#main'))
@@ -368,7 +394,7 @@ with sync_playwright() as p:
     rec('S9-데모바로가기', '기존 저장 연결·세션 키는 지우지 않고 그대로 보존', pg.evaluate("() => !!localStorage.getItem('jdrum_admin_supa') && localStorage.getItem('sb-stub-auth-token') === '{\"access_token\":\"sentinel\"}'"))
     # 4개 역할 전환
     role_ok = []
-    for r, label, tabs_exp in [('sub_admin', '서브', ['partners', 'members', 'room', 'requests']), ('partner_admin', '협력사', ['our', 'bill', 'requests']), ('instructor_admin', '제휴 강사', ['our', 'bill', 'requests']), ('owner', '메인', ['summary', 'partners', 'members', 'room', 'requests', 'settings'])]:
+    for r, label, tabs_exp in [('sub_admin', '서브', ['partners', 'members', 'room', 'requests']), ('partner_admin', '협력사', ['our', 'bill', 'prooms', 'requests']), ('instructor_admin', '제휴 강사', ['our', 'bill', 'prooms', 'requests']), ('owner', '메인', ['summary', 'partners', 'members', 'room', 'requests', 'settings'])]:
         pg.click('.role-btn'); pg.wait_for_timeout(120)
         if r == 'sub_admin': opt_count = pg.locator('.roleopt').count()
         pg.click(f'.roleopt[data-role="{r}"]'); pg.wait_for_timeout(200)
@@ -427,10 +453,34 @@ with sync_playwright() as p:
     rec('S10-서브', '서브: 월회원 6명 · 완납/미납 배지 · 완납 체크 버튼 없음 · 회원 금액 미노출', pg.locator('.room-row').count() == 6 and pg.locator('#roomMemberCard [data-act="room-pay"]').count() == 0 and re.search(r'[\d,]+\s*원', pg.inner_text('#roomMemberCard')) is None, pg.inner_text('#roomMemberCard').replace('\n', ' | ')[:160])
     logout()
 
-    # partner_admin — 4층 연습실 탭 없음
+    # partner_admin — 4층 연습실(본점) 탭 없음 · 대신 자기 협력사 '연습실·방 관리' 탭
     login('partner@test.kr')
     tabs = pg.eval_on_selector_all('button.tab', 'els => els.map(e => e.dataset.tab)')
-    rec('S10-협력사', 'partner_admin: 4층 연습실 탭 없음', tabs == ['our', 'bill', 'requests'] and pg.locator('button.tab[data-tab="room"]').count() == 0, tabs)
+    rec('S10-협력사', 'partner_admin: 본점 4층 탭 없음 · 연습실·방 관리 탭 있음', tabs == ['our', 'bill', 'prooms', 'requests'] and pg.locator('button.tab[data-tab="room"]').count() == 0 and pg.locator('button.tab[data-tab="prooms"]').count() == 1, tabs)
+    pg.click('button.tab[data-tab="prooms"]'); pg.wait_for_timeout(350)
+    ptxt = pg.inner_text('#main')
+    rec('S11-협력사방', '협력사 연습실·방 관리: 자기 방 1개(합주실 A)만 · 본점·타사 방 비노출', pg.locator('.proom-item').count() == 1 and '합주실 A' in ptxt and '1번 방 (드럼)' not in ptxt and '개인 레슨방' not in ptxt, ptxt[:180].replace('\n', ' | '))
+    pg.click('[data-act="add-proom"]'); pg.wait_for_timeout(250)
+    pg.fill('#f-rmname', 'QA 스텁 방'); pg.click('#rmTypeSeg button[data-kind="레슨"]'); pg.fill('#f-rmcap', '3'); pg.fill('#f-rmequip', '스텁 장비')
+    pg.click('form[data-form="proom"] button[type="submit"]'); pg.wait_for_timeout(600)
+    rec('S11-협력사방', '방 추가 → 2개 · 스텁 DB practice_rooms 에 partner_id=p-club 로 insert', pg.locator('.proom-item').count() == 2 and 'QA 스텁 방' in pg.inner_text('#proomList') and pg.evaluate("() => window.__stubDB.practice_rooms.filter(r => r.name === 'QA 스텁 방' && r.partner_id === 'p-club' && r.room_type === '레슨' && r.capacity === 3).length") == 1, pg.evaluate("() => window.__stubDB.practice_rooms.filter(r => r.partner_id === 'p-club').map(r => r.name)"))
+    pg.click('[data-act="add-pbooking"]'); pg.wait_for_timeout(250)
+    opts = pg.eval_on_selector_all('#f-pbroom option', 'els => els.map(e => [e.value, e.textContent])')
+    new_opt = [o for o in opts if 'QA 스텁 방' in o[1]]
+    rec('S11-협력사방', '예약 시트 방 선택지 = 자기 방 2개(합주실 A · QA 스텁 방) · 비활성 방 없음', len(opts) == 2 and any('합주실 A' in o[1] for o in opts) and len(new_opt) == 1, opts)
+    if new_opt:
+        pg.select_option('#f-pbroom', new_opt[0][0])
+    pg.select_option('#f-pbstart', '600'); pg.select_option('#f-pbend', '660')
+    pg.fill('#f-pbname', '스텁 연습생')
+    pg.click('form[data-form="pbooking"] button[type="submit"]'); pg.wait_for_timeout(600)
+    rec('S11-협력사방', '연습생 예약 등록 → 1건 · DB insert(partner_id=p-club · room_id=new)', pg.locator('.pbrow').count() == 1 and '스텁 연습생' in pg.inner_text('#proomBookingList') and pg.evaluate("() => window.__stubDB.practice_room_bookings.filter(b => b.partner_id === 'p-club' && b.booker_name === '스텁 연습생' && b.room_id === b.room).length") == 1, pg.locator('.pbrow').count())
+    rec('S11-격리', '본점 예약(스텁 DB)에는 영향 없음 — HQ 예약 여전히 partner_id null 2건', pg.evaluate("() => window.__stubDB.practice_room_bookings.filter(b => b.partner_id === null).length") == 2)
+    logout()
+    # instructor_admin — 자기 방(개인 레슨방)만 · p-club 이 만든 'QA 스텁 방' 비노출
+    login('inst@test.kr')
+    pg.click('button.tab[data-tab="prooms"]'); pg.wait_for_timeout(350)
+    itxt = pg.inner_text('#main')
+    rec('S11-격리', 'instructor_admin: 자기 방 1개(개인 레슨방)만 · 타 협력사 방·예약 비노출', pg.locator('.proom-item').count() == 1 and '개인 레슨방' in itxt and 'QA 스텁 방' not in itxt and '합주실 A' not in itxt and '스텁 연습생' not in itxt, itxt[:180].replace('\n', ' | '))
     logout()
 
     # ROOM_MISSING — migration_practice_room.sql 실행 전: 앱 전체는 정상 + 연습실 탭에만 실행 안내
