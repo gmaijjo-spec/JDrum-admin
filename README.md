@@ -178,7 +178,8 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
     ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·4층 연습실·DB 미초기화·데모 전환) 스텁 검증 (68항목)
     ├── qa_back_nav.py           # 뒤로가기 내비게이션 전용 검증 (히스토리 스택·[← 이전]·Esc·Ctrl+B·Backspace 미사용, 35항목)
     ├── qa_live.py               # 라이브 GitHub Pages 로그인 화면·데모 전환 실전 검증
-    └── qa_live_demo.py          # 라이브 ?demo=1 바로가기·4역할 전환·배너 복귀 실전 검증
+    ├── qa_live_demo.py          # 라이브 ?demo=1 바로가기·4역할 전환·배너 복귀 실전 검증
+    └── qa_live_back_nav.py      # 라이브 GitHub Pages 뒤로가기 내비게이션 스모크 검증 (12항목)
 ```
 
 ---

@@ -1,0 +1,71 @@
+{
+  "url": "https://gmaijjo-spec.github.io/JDrum-admin/?demo=1",
+  "tested_at": "2027-01-02T16:29:02+09:00",
+  "total": 12,
+  "pass": 12,
+  "fail": 0,
+  "failed": [],
+  "results": [
+    {
+      "step": "라이브 HTTP 200 · ?demo=1 체험 모드 진입",
+      "pass": true,
+      "detail": "(200, '메인')"
+    },
+    {
+      "step": "첫 화면(요약): [← 이전] 숨김 · depth 0",
+      "pass": true,
+      "detail": "(True, 'summary', 0)"
+    },
+    {
+      "step": "탭 협력사 → [← 이전] 표시 · 터치 영역 44px 이상",
+      "pass": true,
+      "detail": "{'x': 16, 'y': 89.875, 'width': 66.546875, 'height': 44}"
+    },
+    {
+      "step": "개인·레슨 모달(회원 추가) 열림 (depth 3)",
+      "pass": true,
+      "detail": "(1, 3)"
+    },
+    {
+      "step": "page.go_back() → 모달만 먼저 닫힘 (개인·레슨 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'members', 2)"
+    },
+    {
+      "step": "[← 이전] 버튼 → 이전 탭(협력사) 복귀",
+      "pass": true,
+      "detail": "('partners', 1)"
+    },
+    {
+      "step": "[← 이전] 버튼 → 첫 화면(요약) 복귀 · 버튼 숨김",
+      "pass": true,
+      "detail": "('summary', True, 0)"
+    },
+    {
+      "step": "Ctrl+B (입력창 안) → 뒤로가지 않음",
+      "pass": true,
+      "detail": "(1, 2)"
+    },
+    {
+      "step": "Escape → 모달 닫기 (협력사 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'partners', 1)"
+    },
+    {
+      "step": "Backspace (입력창 밖) → 뒤로가지 않음",
+      "pass": true,
+      "detail": "('partners', 1)"
+    },
+    {
+      "step": "Ctrl+B (입력창 밖) → 이전 화면(요약) 복귀",
+      "pass": true,
+      "detail": "('summary', 0)"
+    },
+    {
+      "step": "콘솔 JS 오류 0 · pageerror 0",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "js_errors": []
+}
