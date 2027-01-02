@@ -145,6 +145,11 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 - **4층 연습실 (owner·sub_admin)**: 월 이동(◀ ▶) · 월회원 6명 · **월별 납부 원탭 체크(완납 ↔ 미납)** → **악보 권한 활성/중지 배지**·요약 예상 매출 즉시 연동 · 날짜별 예약 리스트(방 필터·날짜 이동·추가·수정·삭제, 월회원 선택 시 이름·연락처 자동 채움, `월회원 90분`/`1시간반 20,000`/`2시간 30,000` 프리셋, 같은 방·같은 시간 겹침 거부) · 월회원 추가·수정·휴회
 - **요청 큐**: 곡 요청 등록·조회, `(예시)`·`(테스트)` 자동 채보 제외 규칙 안내·배지, 상태(대기/채보중/완료)·우선순위(높음/보통) 변경은 owner·sub_admin만
 - **설정 (owner)**: 요금 기준 수정 + **실시간 계산 예시표**, Supabase 연결 설정, 감사 로그(최근 30건), JDrum 본체 웹앱 바로가기, 체험 데이터 초기화(데모)
+- **뒤로가기 내비게이션 (모든 화면)**:
+  - 탭 전환 · 협력사 상세 · 모달(시트) 열기/닫기마다 `history.pushState`로 화면 상태를 쌓고, 브라우저/안드로이드 뒤로가기(`popstate`)로 **모달 → 이전 화면 → 이전 탭** 순서로 돌아옵니다. 처음 화면이 아닐 때는 웹앱 밖으로 빠져나가지 않습니다.
+  - 헤더 왼쪽에 44px 이상 터치 영역 **`← 이전`** 버튼(이전 히스토리·상세·모달이 있을 때 표시), 시트 안에는 **`✕ 닫기`** 버튼.
+  - 단축키: **`Esc`** = 열린 모달 닫기 / 모달 없으면 이전 화면 · **`Ctrl+B`** = 이전 화면 (입력창 밖에서만) · **`Alt+←`** = 브라우저 기본 뒤로가기. **`Backspace`는 삭제 키이므로 뒤로가기로 쓰지 않습니다**(입력창 안에서는 글자 삭제만).
+  - 데모 역할 전환은 시트 항목을 새 역할 화면으로 교체해, 뒤로가기 = 이전 역할 화면 복귀.
 
 ---
 
@@ -168,10 +173,11 @@ git push origin main:gh-pages   # Pages가 gh-pages 브랜치 루트를 바라�
 ├── live_supabase_login.png # 라이브 로그인 화면 스크린샷(실제 Supabase 연결)
 ├── screenshots/            # owner_summary.png · instructor_view.png · sub_admin_view.png · practice_room_tab.png · practice_room_summary.png
 └── qa/
-    ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (데모 모드)
+    ├── qa_admin.py              # Playwright 390px 모바일 자동 검증 (데모 모드, 146항목)
     ├── qa_practice_room.py      # 4층 연습실 탭·예약·납부→악보 권한 연동 검증 (데모, 64항목)
-    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·4층 연습실·DB 미초기화·데모 전환) 스텁 검증
-    └── qa_live.py               # 라이브 GitHub Pages 로그인 화면·데모 전환 실전 검증
+    ├── qa_supabase_stub.py      # Supabase 모드(로그인·RLS 형태·4층 연습실·DB 미초기화·데모 전환) 스텁 검증 (68항목)
+    ├── qa_back_nav.py           # 뒤로가기 내비게이션 전용 검증 (히스토리 스택·[← 이전]·Esc·Ctrl+B·Backspace 미사용, 35항목)
+    ├── qa_live.py               # 라이브 GitHub Pages 로그인 화면·데모 전환 실전 검증
     └── qa_live_demo.py          # 라이브 ?demo=1 바로가기·4역할 전환·배너 복귀 실전 검증
 ```
 

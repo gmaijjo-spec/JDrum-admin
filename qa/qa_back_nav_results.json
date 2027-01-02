@@ -1,0 +1,220 @@
+{
+  "summary": {
+    "total": 35,
+    "pass": 35,
+    "fail": 0,
+    "failed": []
+  },
+  "results": [
+    {
+      "scenario": "1-첫화면",
+      "step": "첫 화면(요약): 헤더 [← 이전] 숨김",
+      "pass": true,
+      "detail": "(1, True, 'summary')"
+    },
+    {
+      "scenario": "1-첫화면",
+      "step": "히스토리 기준점 depth 0",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "scenario": "2-탭전환",
+      "step": "탭 협력사로 이동 → 헤더 [← 이전] 표시",
+      "pass": true,
+      "detail": "('←이전', 'partners')"
+    },
+    {
+      "scenario": "2-탭전환",
+      "step": "[← 이전] 터치 영역 44px 이상 (높이·너비)",
+      "pass": true,
+      "detail": "{'x': 16, 'y': 89.875, 'width': 66.546875, 'height': 44}"
+    },
+    {
+      "scenario": "2-탭전환",
+      "step": "탭 개인·레슨으로 이동(depth 2)",
+      "pass": true,
+      "detail": "('members', 2)"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "회원 추가 모달 열림(depth 3)",
+      "pass": true,
+      "detail": "(1, 3)"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "모달 안 닫기 버튼 44px 이상 + \"닫기\" 표시",
+      "pass": true,
+      "detail": "({'x': 312.171875, 'y': 294.8123474121094, 'width': 61.828125, 'height': 44}, '\"닫기\"')"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "page.go_back() → 모달만 먼저 닫힘 (개인·레슨 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'members', 2)"
+    },
+    {
+      "scenario": "4-이전버튼",
+      "step": "[← 이전] 버튼 → 이전 탭(협력사) 복귀",
+      "pass": true,
+      "detail": "('partners', 1)"
+    },
+    {
+      "scenario": "4-이전버튼",
+      "step": "[← 이전] 버튼 → 첫 화면(요약) 복귀 · 버튼 숨김",
+      "pass": true,
+      "detail": "('summary', True, 0)"
+    },
+    {
+      "scenario": "5-앞으로가기",
+      "step": "(준비) 뒤로가기 → 모달 닫힘",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "scenario": "5-앞으로가기",
+      "step": "page.go_forward() → 닫았던 모달 다시 열림",
+      "pass": true,
+      "detail": "(1, '회원 추가\\n✕')"
+    },
+    {
+      "scenario": "5-앞으로가기",
+      "step": "다시 뒤로가기 → 모달 닫힘",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "(준비) 협력사 상세 열림",
+      "pass": true,
+      "detail": "('리듬 드럼동호회', 2)"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "회원 편집 시트 열림",
+      "pass": true,
+      "detail": "회원 수정 · 리듬 드럼동호회\n✕"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "삭제 확인 시트(중첩) 열림",
+      "pass": true,
+      "detail": "회원 삭제\n✕"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "뒤로가기 1회 → 확인 시트만 닫힘 (회원 편집 시트 유지)",
+      "pass": true,
+      "detail": "회원 수정 · 리듬 드럼동호회\n✕"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "뒤로가기 2회 → 편집 시트 닫힘 (상세 유지)",
+      "pass": true,
+      "detail": "(0, 1)"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "뒤로가기 3회 → 상세 닫힘 (협력사 목록)",
+      "pass": true,
+      "detail": "(0, 3)"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "뒤로가기 후 depth 1 · [← 이전] 표시",
+      "pass": true,
+      "detail": "(1, False)"
+    },
+    {
+      "scenario": "6-중첩모달",
+      "step": "상세의 [‹ 협력사] 버튼 → 협력사 목록 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "7-Escape",
+      "step": "Escape → 열린 모달 닫기 (협력사 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'partners', 1)"
+    },
+    {
+      "scenario": "7-Escape",
+      "step": "모달 없을 때 Escape → 이전 화면(요약) 복귀",
+      "pass": true,
+      "detail": "('summary', 0)"
+    },
+    {
+      "scenario": "8-CtrlB",
+      "step": "Ctrl+B (입력창 안) → 뒤로가지 않음 (모달 유지)",
+      "pass": true,
+      "detail": "(1, 2)"
+    },
+    {
+      "scenario": "8-CtrlB",
+      "step": "Ctrl+B (입력창 밖) → 이전 화면(요약) 복귀",
+      "pass": true,
+      "detail": "('summary', 0)"
+    },
+    {
+      "scenario": "9-Backspace",
+      "step": "Backspace (입력창 밖) → 뒤로가지 않음 (협력사 유지)",
+      "pass": true,
+      "detail": "('partners', 1)"
+    },
+    {
+      "scenario": "9-Backspace",
+      "step": "Backspace (입력창 안) → 글자 삭제만 (모달 유지 · 값 \"가나\")",
+      "pass": true,
+      "detail": "('가나', 1, 2)"
+    },
+    {
+      "scenario": "9-Backspace",
+      "step": "Backspace (textarea 안) → 글자 삭제만 (모달 유지)",
+      "pass": true,
+      "detail": "('메모내', 1)"
+    },
+    {
+      "scenario": "8-CtrlB",
+      "step": "Ctrl+B (숨은 input/select 포커스) → 동작 안 함",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "scenario": "11-역할전환",
+      "step": "(준비) 역할 전환 시트 열림(depth 1)",
+      "pass": true,
+      "detail": "(1, 1)"
+    },
+    {
+      "scenario": "11-역할전환",
+      "step": "서브 관리자로 전환 (시트 자리를 새 역할 화면이 대체)",
+      "pass": true,
+      "detail": "('서브', 1)"
+    },
+    {
+      "scenario": "11-역할전환",
+      "step": "뒤로가기 → 이전 역할(메인 관리자) 화면 복귀",
+      "pass": true,
+      "detail": "메인"
+    },
+    {
+      "scenario": "12-레이아웃",
+      "step": "390px 가로 넘침 0 ([← 이전] 버튼·상세·모달 포함)",
+      "pass": true,
+      "detail": "[[390, 390], [390, 390], [390, 390]]"
+    },
+    {
+      "scenario": "12-레이아웃",
+      "step": "스크린샷 back_nav_detail_sheet.png 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "13-콘솔",
+      "step": "콘솔 에러 0 · pageerror 0",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}

@@ -28,7 +28,7 @@
       q.delete('demo');
       var s = q.toString();
       if (window.history && typeof window.history.replaceState === 'function') {
-        window.history.replaceState(null, '', window.location.pathname + (s ? '?' + s : '') + (window.location.hash || ''));
+        window.history.replaceState(window.history.state, '', window.location.pathname + (s ? '?' + s : '') + (window.location.hash || ''));
       }
     } catch (e) {}
   }
@@ -1039,16 +1039,139 @@
     return out;
   }
 
+  /* ═════════════════════════ 뒤로가기 내비게이션 (히스토리 스택) ═════════════════════════
+   * - 탭 전환·상세·시트 열기/닫기마다 history.pushState로 화면 상태를 쌓고,
+   *   브라우저/안드로이드 뒤로가기(popstate) · 헤더 [← 이전] · Esc · Ctrl+B 로 돌아옵니다.
+   * - Backspace는 삭제 키이므로 뒤로가기 단축키로 쓰지 않습니다. */
+  var NAV = {
+    on: false, bootId: 'jd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    depth: 0, sig: '', stack: [], applying: false, ignorePop: 0, replaceNext: false, pushNext: false
+  };
+  function navRole() { return (S.profile && ROLE_META[S.profile.role]) ? S.profile.role : ''; }
+  function navCanTrack() { return !!(S.ready && S.profile && ROLE_META[S.profile.role]); }
+  function navView() {
+    var sheet = S.sheet ? clone(S.sheet) : null;
+    return { role: navRole(), tab: S.tab || '', detail: S.detailPartnerId || null, sheet: sheet };
+  }
+  function navSnap() { var v = navView(); return { sig: JSON.stringify(v), view: v }; }
+  function navState(snap) { return { __jdrumNav: true, boot: NAV.bootId, depth: NAV.depth, sig: snap.sig, view: snap.view }; }
+  function navCanBack() { return NAV.on && (NAV.depth > 0 || !!S.sheet || !!S.detailPartnerId); }
+  function navBackBtnHtml() {
+    var hide = navCanBack() ? '' : ' hidden';
+    return '<button class="navback" type="button" data-act="nav-back" aria-label="이전 화면으로 돌아가기" title="이전 화면 (Esc / Ctrl+B)"' + hide + '><span class="nb-a" aria-hidden="true">←</span><span>이전</span></button>';
+  }
+  function navUpdateBackBtn() {
+    var show = navCanBack();
+    var list = document.querySelectorAll('[data-act="nav-back"]');
+    for (var i = 0; i < list.length; i++) list[i].hidden = !show;
+  }
+  function navDisable() {
+    if (NAV.on || NAV.depth) { NAV.on = false; NAV.depth = 0; NAV.sig = ''; NAV.stack = []; NAV.ignorePop = 0; }
+    try { history.replaceState({ __jdrumNav: true, boot: NAV.bootId, depth: 0, sig: 'login', view: null }, ''); } catch (e) {}
+    navUpdateBackBtn();
+  }
+  function navEnsureInit() {
+    if (NAV.on || !navCanTrack()) return;
+    NAV.on = true; NAV.depth = 0; NAV.stack = []; NAV.ignorePop = 0;
+    var snap = navSnap();
+    NAV.sig = snap.sig; NAV.stack[0] = snap;
+    try { history.replaceState(navState(snap), ''); } catch (e) {}
+    navUpdateBackBtn();
+  }
+  function navSyncAfterRender() {
+    if (!navCanTrack()) { navDisable(); return; }
+    if (!NAV.on) { navEnsureInit(); return; }
+    if (NAV.applying) return;
+    var snap = navSnap();
+    if (snap.sig === NAV.sig) { NAV.pushNext = false; NAV.replaceNext = false; navUpdateBackBtn(); return; }
+    if (NAV.replaceNext) {
+      NAV.replaceNext = false; NAV.pushNext = false;
+      NAV.sig = snap.sig; NAV.stack.length = NAV.depth; NAV.stack[NAV.depth] = snap;
+      try { history.replaceState(navState(snap), ''); } catch (e) {}
+      navUpdateBackBtn(); return;
+    }
+    var forcePush = NAV.pushNext; NAV.pushNext = false;
+    if (!forcePush) {
+      for (var i = NAV.depth - 1; i >= 0; i--) {
+        if (NAV.stack[i] && NAV.stack[i].sig === snap.sig) {
+          var delta = NAV.depth - i;
+          NAV.depth = i; NAV.sig = snap.sig; NAV.stack.length = i + 1; NAV.stack[i] = snap;
+          NAV.ignorePop += 1;
+          try { history.go(-delta); } catch (e) { NAV.ignorePop -= 1; }
+          navUpdateBackBtn(); return;
+        }
+      }
+    }
+    NAV.depth += 1; NAV.sig = snap.sig;
+    NAV.stack.length = NAV.depth; NAV.stack[NAV.depth] = snap;
+    try { history.pushState(navState(snap), ''); } catch (e) {}
+    navUpdateBackBtn();
+  }
+  function navBack(fallback) {
+    if (NAV.on && NAV.depth > 0) { try { history.back(); return true; } catch (e) {} }
+    if (typeof fallback === 'function') fallback();
+    return false;
+  }
+  function navApplyView(v) {
+    if (!v) return;
+    NAV.applying = true;
+    try {
+      if (S.mode !== 'demo' && S.profile && v.role && v.role !== S.profile.role) return; // 실전 모드에서는 역할 고정
+      if (S.mode === 'demo' && v.role && ROLE_META[v.role] && TABS_BY_ROLE[v.role] && (!S.profile || S.profile.role !== v.role)) {
+        try { localStorage.setItem(LS.ROLE, v.role); } catch (e) {}
+        loadDemoIntoState();
+      }
+      var role = S.profile ? S.profile.role : '';
+      var ids = TABS_BY_ROLE[role] || [];
+      if (ids.indexOf(v.tab) >= 0) S.tab = v.tab;
+      S.detailPartnerId = v.detail || null;
+      S.sheet = v.sheet ? clone(v.sheet) : null;
+      render();
+    } finally { NAV.applying = false; navUpdateBackBtn(); }
+  }
+  window.addEventListener('popstate', function (e) {
+    var st = e.state;
+    if (!st || !st.__jdrumNav || st.boot !== NAV.bootId || !NAV.on) return;
+    NAV.depth = st.depth || 0; NAV.sig = st.sig || '';
+    NAV.stack.length = NAV.depth;
+    if (st.view) NAV.stack[NAV.depth] = { sig: NAV.sig, view: st.view };
+    if (NAV.ignorePop > 0) { NAV.ignorePop -= 1; navUpdateBackBtn(); return; }
+    if (st.view) navApplyView(st.view);
+    navUpdateBackBtn();
+  });
+  function navIsEditing(el) {
+    if (!el) return false;
+    var tag = String(el.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable === true;
+  }
+  /* 단축키: Esc = 모달 닫기 / 이전 화면 · Ctrl+B = 이전 화면 (입력창 밖에서만)
+   * Alt+← 는 브라우저 기본 뒤로가기(popstate)에 그대로 맡깁니다. Backspace 는 삭제 키이므로 쓰지 않습니다. */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (S.sheet) { e.preventDefault(); closeSheet(); return; }
+      if (navCanBack()) { e.preventDefault(); navBack(); return; }
+      return;
+    }
+    if (e.key && e.key.toLowerCase() === 'b' && e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (navIsEditing(e.target)) return;
+      if (!navCanBack()) return;
+      e.preventDefault();
+      navBack();
+      return;
+    }
+  });
+
   /* ═════════════════════════ 렌더: 공통 ═════════════════════════ */
   function render() {
     var app = document.getElementById('app');
     if (!app) return;
-    if (!S.ready) { app.innerHTML = '<div class="splash">불러오는 중…</div>'; return; }
-    if (S.mode === 'supa' && S.fatal) { app.innerHTML = renderFatal(); return; }
-    if (S.mode === 'supa' && !S.profile) { app.innerHTML = renderLogin(); return; }
-    if (S.mode === 'supa' && (!S.profile || !ROLE_META[S.profile.role])) { app.innerHTML = renderNoAccess(); return; }
+    if (!S.ready) { app.innerHTML = '<div class="splash">불러오는 중…</div>'; navDisable(); return; }
+    if (S.mode === 'supa' && S.fatal) { app.innerHTML = renderFatal(); navDisable(); return; }
+    if (S.mode === 'supa' && !S.profile) { app.innerHTML = renderLogin(); navDisable(); return; }
+    if (S.mode === 'supa' && (!S.profile || !ROLE_META[S.profile.role])) { app.innerHTML = renderNoAccess(); navDisable(); return; }
     app.innerHTML = renderShell();
     renderSheet();
+    navSyncAfterRender();
   }
   function roleMeta() { return ROLE_META[S.profile.role]; }
   function tabsFor(role) {
@@ -1103,7 +1226,7 @@
     var sub = demo
       ? '체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다'
       : esc(S.authEmail) + ' · ' + r.full;
-    return '<header class="hd"><div class="hd-in"><div class="brand"><span class="logo">JD</span><span class="bt">JDrum 관리자</span>' +
+    return '<header class="hd"><div class="hd-in">' + navBackBtnHtml() + '<div class="brand"><span class="logo">JD</span><span class="bt">JDrum 관리자</span>' +
       (demo ? '<span class="demo-pill">(데모)</span>' : '') +
       '</div><div class="hd-r">' + right + '</div></div><div class="hd-sub">' + sub + '</div></header>';
   }
@@ -1927,7 +2050,7 @@
   function closeSheet() { S.sheet = null; renderSheet(); }
   function renderSheet() {
     var root = document.getElementById('sheetRoot'); if (!root) return;
-    if (!S.sheet) { root.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); return; }
+    if (!S.sheet) { root.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); navSyncAfterRender(); return; }
     var s = S.sheet, inner = '';
     if (s.type === 'role') inner = sheetRoleHtml();
     else if (s.type === 'partner') inner = sheetPartnerHtml();
@@ -1939,6 +2062,7 @@
     else if (s.type === 'confirm') inner = sheetConfirmHtml();
     root.innerHTML = '<div class="backdrop" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true">' + inner + '</div>';
     document.documentElement.classList.add('sheet-open');
+    navSyncAfterRender();
   }
   function sheetRoleHtml() {
     var cur = S.profile.role;
@@ -2190,6 +2314,7 @@
     var role = S.profile ? S.profile.role : '';
 
     try {
+      if (act === 'nav-back') { navBack(); return; }
       if (act === 'open-role') { if (S.mode !== 'demo') return; openSheet({ type: 'role' }); return; }
       if (act === 'close-sheet') { closeSheet(); return; }
       if (act === 'switch-role') {
@@ -2199,6 +2324,7 @@
         S.sheet = null; S.detailPartnerId = null; S.tab = TABS_BY_ROLE[nr][0]; S.filter = 'all';
         S.roomMonth = S.month; S.roomDate = ymd(new Date()); S.roomFilter = 'all';
         loadDemoIntoState();
+        NAV.replaceNext = true; // 역할 선택 시트 자리를 새 역할 화면으로 바꿔, 뒤로가기 = 이전 역할 화면
         render();
         window.scrollTo(0, 0);
         toast(ROLE_META[nr].full + ' 역할로 전환했습니다.');
@@ -2207,10 +2333,11 @@
       if (act === 'tab') {
         var t = el.getAttribute('data-tab');
         S.tab = t; S.detailPartnerId = null; S.sheet = null;
+        NAV.pushNext = true;
         render(); window.scrollTo(0, 0); return;
       }
       if (act === 'open-partner') { S.detailPartnerId = id; render(); window.scrollTo(0, 0); return; }
-      if (act === 'close-detail') { S.detailPartnerId = null; render(); window.scrollTo(0, 0); return; }
+      if (act === 'close-detail') { navBack(function () { S.detailPartnerId = null; render(); window.scrollTo(0, 0); }); return; }
       if (act === 'filter') { S.filter = el.getAttribute('data-f'); render(); return; }
 
       if (act === 'add-partner') { if (role !== 'owner') return; openSheet({ type: 'partner', mode: 'add', kind: 'club' }); return; }
