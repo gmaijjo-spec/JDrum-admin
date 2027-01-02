@@ -1,6 +1,6 @@
 {
   "url": "https://gmaijjo-spec.github.io/JDrum-admin/",
-  "tested_at": "2027-01-02T00:52:16+09:00",
+  "tested_at": "2027-01-02T09:45:20+09:00",
   "schema_probe_status": [
     401,
     401
@@ -67,17 +67,17 @@
     {
       "step": "데모 전환: (데모) 배지·체험(데모) 모드",
       "pass": true,
-      "detail": "JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출과 입금 현황 |  | 2027년 1월 예상 매출 | 612,000원 | 입금 완료 | 46,000원 | "
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 실제 로그인 모드로 돌아가기 | JD | JDrum 관리자 | (데모) | 메인 | 체험(데모) 모드 · 바꾼 내용은 이 브라우저에만 저장됩니다 | 요약 |  | 2027년 1월 예상 매출"
     },
     {
-      "step": "데모: 메인 관리자 5탭",
+      "step": "데모: 메인 관리자 6탭(4층 연습실 포함)",
       "pass": true,
-      "detail": "['summary', 'partners', 'members', 'requests', 'settings']"
+      "detail": "['summary', 'partners', 'members', 'room', 'requests', 'settings']"
     },
     {
-      "step": "데모: 요약 예상 매출 612,000원",
+      "step": "데모: 요약 예상 매출 1,212,000원",
       "pass": true,
-      "detail": "612,000원"
+      "detail": "1,212,000원"
     },
     {
       "step": "설정: 연결 정보(URL·sb_publishable_) 표시",

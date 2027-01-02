@@ -229,13 +229,22 @@ revoke all on public.v_practice_room_score_access, public.v_practice_room_member
 create or replace function public.jd_room_payment_stamp()
 returns trigger language plpgsql set search_path = public as $$
 begin
-  if new.status = 'paid' then
-    if tg_op = 'INSERT' or old.status is distinct from 'paid' or new.paid_at is null then
+  if tg_op = 'INSERT' then
+    if new.status = 'paid' then
       new.paid_at := coalesce(new.paid_at, now());
+    else
+      new.paid_at := null;
+      new.confirmed_by := '';
     end if;
   else
-    new.paid_at := null;
-    new.confirmed_by := '';
+    if new.status = 'paid' then
+      if old.status is distinct from 'paid' or new.paid_at is null then
+        new.paid_at := coalesce(new.paid_at, now());
+      end if;
+    else
+      new.paid_at := null;
+      new.confirmed_by := '';
+    end if;
   end if;
   new.updated_at := now();
   return new;
