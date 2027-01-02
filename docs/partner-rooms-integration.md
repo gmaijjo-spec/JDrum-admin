@@ -79,3 +79,17 @@ select count(*) from public.practice_room_payments where month = '2027-01';  -- 
 3. **서브 관리자(`sub_admin`)**: 전체 현황 보기 전용(협력사 방·예약 추가·수정·삭제 버튼 없음)
 
 > 협력사 담당 계정은 `profiles.role = 'partner_admin'`(또는 `instructor_admin`) + `partner_id`가 그 협력사 `partners.id`로 지정돼 있어야 자기 방·예약이 보입니다.
+
+---
+
+## 4. 라이브 적용 확인 (2027-01-02 · Supabase `nsmyphrgrxmpgsedvwvm` / Jdrum)
+
+- SQL Editor에서 `migration_partner_rooms.sql` 실행 → **Success. No rows returned**.
+- `verify_partner_rooms.sql` 결과:
+  - `1_rooms` — 본점 4층(`partner_id null`) 기본 방 5개: 1번 방 (드럼) · 2번 방 (드럼) · 3번 방 (드럼) · 패드 연습실 · 보컬·색소폰 연습실 (모두 `is_active true`)
+  - `2_bookings` — 기존 본점 예약 3건(2026-12-23·24 강혜영, 2026-12-25 문천옥, `room r1`) → `room_id a0000000-0000-4000-8000-000000000001` · `partner_id null` 로 자동 매핑, `room` 코드·내용 그대로
+  - `3_partner_rooms` — 적용 직후 협력사 방은 0개(`K드럼 동호회 0`, `용석원드럼 0`) — 각 협력사가 `[연습실·방 관리]`에서 직접 추가
+  - `4_preserved` — partners 2 · partner_members 1 · room_members 7 · room_payments 2027-01 7건 · payments 2027-01 4건 그대로(마이그레이션이 기존 데이터를 건드리지 않음)
+  - 정책 11개(`practice_rooms` prm_select/insert/update/delete · `practice_room_bookings` prb_select/insert/update/delete + 기존 prb_member_*)
+- 비로그인(anon) REST 조회 → `42501 permission denied for table practice_rooms` (anon 권한 회수 확인)
+- 라이브 QA — `qa_live.py` 17/17 · `qa_live_demo.py` 18/18 · `qa_live_back_nav.py` 12/12 PASS
